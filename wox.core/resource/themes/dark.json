@@ -16,7 +16,7 @@
   "ResultContainerPaddingTop": 8,
   "ResultContainerPaddingRight": 0,
   "ResultContainerPaddingBottom": 8,
-  "ResultItemBorderRadius": 4,
+  "ResultItemBorderRadius": 100,
   "ResultItemPaddingLeft": 4,
   "ResultItemPaddingTop": 2,
   "ResultItemPaddingRight": 4,
@@ -33,15 +33,15 @@
   "ResultItemActiveTailTextColor": "#E2E8F0FF",
   "QueryBoxFontColor": "#E2E8F0FF",
   "QueryBoxBackgroundColor": "#3138444C",
-  "QueryBoxBorderRadius": 8,
+  "QueryBoxBorderRadius": 100,
   "QueryBoxCursorColor": "#00A88EFF",
   "QueryBoxTextSelectionBackgroundColor": "#00A88ECC",
   "QueryBoxTextSelectionColor": "#FFFFFFFF",
   "ActionContainerBackgroundColor": "#2D344099",
   "ActionContainerBorderColor": "#4A5568FF",
   "ActionContainerBorderWidth": 1,
-  "ActionContainerBorderRadius": 8,
-  "ActionItemBorderRadius": 4,
+  "ActionContainerBorderRadius": 24,
+  "ActionItemBorderRadius": 100,
   "ActionContainerHeaderFontColor": "#E2E8F0FF",
   "ActionContainerPaddingLeft": 14,
   "ActionContainerPaddingTop": 10,
@@ -52,7 +52,7 @@
   "ActionItemFontColor": "#E2E8F0FF",
   "ActionQueryBoxFontColor": "#E2E8F0FF",
   "ActionQueryBoxBackgroundColor": "#313844E5",
-  "ActionQueryBoxBorderRadius": 8,
+  "ActionQueryBoxBorderRadius": 100,
   "PreviewFontColor": "#E2E8F0FF",
   "PreviewSplitLineColor": "#4A5568FF",
   "PreviewPropertyTitleColor": "#9CA3AFFF",
@@ -68,21 +68,11 @@
     "ActionContainerBackgroundColor": "#2C344299",
     "variants": {
       "win10": {
-        "AppBackgroundColor": "#23293373",
-        "BaseBackgroundColor": "#23293373"
+        "AppBackgroundColor": "#232933EB",
+        "BaseBackgroundColor": "#232933EB"
       }
-    }
-  },
-  "linux": {
-    "AppBorderRadius": 8,
-    "ActionContainerBackgroundColor": "#2C344299",
-    "variants": {
-      "hyprland": {
-        "AppBackgroundColor": "#232933F9",
-        "BaseBackgroundColor": "#232933F9",
-        "AppBorderRadius": null
-      }
-    }
+    },
+    "AppBackgroundColor": "#232933EB"
   },
   "BaseBackgroundColor": "#232933BF",
   "BaseTextColor": "#E2E8F0FF",
@@ -91,7 +81,7 @@
   "ResultItemHoverBackgroundColor": "#2A6E662B",
   "PreviewBackgroundColor": "#E2E8F009",
   "PreviewBorderColor": "#4A556873",
-  "PreviewTagBorderRadius": 4,
+  "PreviewTagBorderRadius": 100,
   "PreviewTagFontColor": "#E2E8F0CC",
   "PreviewTagBackgroundColor": "#FFFFFF0D",
   "PreviewTagBorderColor": "#FFFFFF00",
@@ -109,5 +99,7 @@
   "ActionItemActiveHotkeyBackgroundColor": "#00000000",
   "ToolbarHotkeyBorderColor": "#E2E8F04D",
   "ActionItemHotkeyBorderColor": "#E2E8F04D",
-  "ActionItemActiveHotkeyBorderColor": "#FFFFFF66"
+  "ActionItemActiveHotkeyBorderColor": "#FFFFFF66",
+  "AppBorderRadius": 32,
+  "PreviewBorderRadius": 20
 }

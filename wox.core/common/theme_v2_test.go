@@ -351,42 +351,20 @@ func TestThemeV2PlatformNullClearsInheritedWindowChrome(t *testing.T) {
 
 // TestBuiltinThemesWindowChrome keeps ordinary themes on system material and outline themes self-drawn.
 func TestBuiltinThemesWindowChrome(t *testing.T) {
-	for _, name := range []string{"auto", "dark", "light", "glass"} {
-		data, err := os.ReadFile("../resource/themes/" + name + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var theme Theme
-		if err := json.Unmarshal(data, &theme); err != nil {
-			t.Fatal(err)
-		}
-		if theme.UsesCustomWindowChrome() {
-			t.Fatalf("%s selected custom window chrome", name)
-		}
-		if name == "auto" {
-			continue
-		}
-		linux, err := theme.ResolveForTarget("linux", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !linux.UsesCustomWindowChrome() {
-			t.Fatalf("%s linux dropped the rounded fallback chrome", name)
-		}
-		hyprland, err := theme.ResolveForTarget("linux", "hyprland")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if name == "glass" {
-			// Rounded chrome no longer disables compositor blur on Linux.
-			if !hyprland.UsesCustomWindowChrome() || hyprland.AppBorderRadius == nil || *hyprland.AppBorderRadius != 8 {
-				t.Fatal("glass hyprland lost its rounded outline")
-			}
-		} else if hyprland.UsesCustomWindowChrome() || hyprland.AppBorderRadius != nil {
-			t.Fatalf("%s hyprland changed its authored chrome", name)
-		}
+	// The auto theme only routes to light/dark, so it authors no chrome of its own.
+	data, err := os.ReadFile("../resource/themes/auto.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, name := range []string{"jade"} {
+	var auto Theme
+	if err := json.Unmarshal(data, &auto); err != nil {
+		t.Fatal(err)
+	}
+	if auto.UsesCustomWindowChrome() {
+		t.Fatal("auto selected custom window chrome")
+	}
+	// Every other bundled theme draws its window as a large squircle, which needs custom chrome.
+	for _, name := range []string{"dark", "light", "glass", "jade"} {
 		data, err := os.ReadFile("../resource/themes/" + name + ".json")
 		if err != nil {
 			t.Fatal(err)

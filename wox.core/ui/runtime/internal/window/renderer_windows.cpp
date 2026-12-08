@@ -1247,6 +1247,97 @@ extern "C" int32_t wox_renderer_begin_frame(WoxRenderer *renderer, float scale, 
   return S_OK;
 }
 
+// Wox draws every rounded shape as a squircle: corners use Figma-style corner smoothing
+// (a circular arc blended into the edges with cubic Bézier transitions), which reads as a
+// continuous curve instead of the visible "kink" where a circular arc meets a straight edge.
+// When the radius reaches half of the shorter side the smoothing budget is exhausted and the
+// shape becomes an exact pill, so short controls stay perfect capsules.
+static constexpr float kSquircleCornerSmoothing = 0.6f;
+
+struct SquircleCorner {
+  float p;          // distance from the corner along each edge where the curve starts
+  float a, b, c, d;  // Bézier control distances
+  float arc_section; // chord length of the circular arc section, per axis
+  float radius;
+};
+
+static SquircleCorner squircle_corner(float radius, float budget) {
+  SquircleCorner corner = {};
+  radius = std::min(radius, budget);
+  corner.radius = radius;
+  float smoothing = kSquircleCornerSmoothing;
+  float p = (1.0f + smoothing) * radius;
+  if (p > budget && radius > 0.0f) {
+    // Not enough edge length for full smoothing: trade smoothing away first, which turns a
+    // half-height radius into a true semicircle.
+    smoothing = std::max(0.0f, std::min(smoothing, budget / radius - 1.0f));
+    p = std::min(p, budget);
+  }
+  const float deg = 3.14159265358979323846f / 180.0f;
+  const float arc_measure = 90.0f * (1.0f - smoothing);
+  corner.arc_section = std::sin(arc_measure * 0.5f * deg) * radius * std::sqrt(2.0f);
+  const float alpha = (90.0f - arc_measure) * 0.5f;
+  const float p3_to_p4 = radius * std::tan(alpha * 0.5f * deg);
+  const float beta = 45.0f * smoothing;
+  corner.c = p3_to_p4 * std::cos(beta * deg);
+  corner.d = corner.c * std::tan(beta * deg);
+  corner.b = (p - corner.arc_section - corner.c - corner.d) / 3.0f;
+  corner.a = 2.0f * corner.b;
+  corner.p = p;
+  return corner;
+}
+
+// create_squircle_geometry builds a closed squircle path for rect. A radius of zero or less
+// yields a plain rectangle path so callers can use one code path for every corner style.
+static HRESULT create_squircle_geometry(ID2D1Factory *factory, const D2D1_RECT_F &rect, float radius, ID2D1Geometry **out) {
+  *out = nullptr;
+  const float width = rect.right - rect.left;
+  const float height = rect.bottom - rect.top;
+  if (width <= 0.0f || height <= 0.0f) return E_INVALIDARG;
+  if (radius <= 0.0f) {
+    ID2D1RectangleGeometry *plain = nullptr;
+    const HRESULT result = factory->CreateRectangleGeometry(rect, &plain);
+    *out = plain;
+    return result;
+  }
+  const SquircleCorner k = squircle_corner(radius, std::min(width, height) * 0.5f);
+  ID2D1PathGeometry *path = nullptr;
+  HRESULT result = factory->CreatePathGeometry(&path);
+  ID2D1GeometrySink *sink = nullptr;
+  if (SUCCEEDED(result)) result = path->Open(&sink);
+  if (FAILED(result)) {
+    if (path != nullptr) path->Release();
+    return result;
+  }
+  const float l = rect.left, t = rect.top, r = rect.right, btm = rect.bottom;
+  // Each corner is emitted in local (u, v) coordinates: u runs back along the incoming edge
+  // from the corner, v forward along the outgoing edge. The second Bézier mirrors the first
+  // across the corner diagonal, so both edges meet the arc with matching curvature.
+  const auto corner = [&](auto map) {
+    sink->AddLine(map(k.p, 0.0f));
+    sink->AddBezier(D2D1::BezierSegment(map(k.p - k.a, 0.0f), map(k.p - k.a - k.b, 0.0f), map(k.p - k.a - k.b - k.c, k.d)));
+    if (k.arc_section > 0.0f) {
+      sink->AddArc(D2D1::ArcSegment(map(k.d, k.p - k.a - k.b - k.c), D2D1::SizeF(k.radius, k.radius), 0.0f, D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+    }
+    sink->AddBezier(D2D1::BezierSegment(map(0.0f, k.p - k.a - k.b), map(0.0f, k.p - k.a), map(0.0f, k.p)));
+  };
+  sink->SetFillMode(D2D1_FILL_MODE_WINDING);
+  sink->BeginFigure(D2D1::Point2F(l + k.p, t), D2D1_FIGURE_BEGIN_FILLED);
+  corner([&](float u, float v) { return D2D1::Point2F(r - u, t + v); });   // top-right
+  corner([&](float u, float v) { return D2D1::Point2F(r - v, btm - u); }); // bottom-right
+  corner([&](float u, float v) { return D2D1::Point2F(l + u, btm - v); }); // bottom-left
+  corner([&](float u, float v) { return D2D1::Point2F(l + v, t + u); });   // top-left
+  sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+  result = sink->Close();
+  sink->Release();
+  if (FAILED(result)) {
+    path->Release();
+    return result;
+  }
+  *out = path;
+  return S_OK;
+}
+
 extern "C" int32_t wox_renderer_fill_rounded_rect(WoxRenderer *renderer, float x, float y, float width, float height, float radius, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha) {
   if (renderer == nullptr || !renderer->frame_open || renderer->brush == nullptr) {
     return E_UNEXPECTED;
@@ -1258,8 +1349,11 @@ extern "C" int32_t wox_renderer_fill_rounded_rect(WoxRenderer *renderer, float x
   if (radius <= 0.0f) {
     renderer->d2d_context->FillRectangle(&rect, renderer->brush);
   } else {
-    const D2D1_ROUNDED_RECT rounded_rect = {rect, radius, radius};
-    renderer->d2d_context->FillRoundedRectangle(&rounded_rect, renderer->brush);
+    ID2D1Geometry *shape = nullptr;
+    const HRESULT result = create_squircle_geometry(renderer->d2d_factory, rect, radius, &shape);
+    if (FAILED(result)) return result;
+    renderer->d2d_context->FillGeometry(shape, renderer->brush);
+    shape->Release();
   }
   return S_OK;
 }
@@ -1367,8 +1461,11 @@ extern "C" int32_t wox_renderer_stroke_rounded_rect(WoxRenderer *renderer, float
     renderer->d2d_context->DrawRectangle(&rect, renderer->brush, stroke_width);
   } else {
     const float inset_radius = std::max(0.0f, radius - inset);
-    const D2D1_ROUNDED_RECT rounded_rect = {rect, inset_radius, inset_radius};
-    renderer->d2d_context->DrawRoundedRectangle(&rounded_rect, renderer->brush, stroke_width);
+    ID2D1Geometry *shape = nullptr;
+    const HRESULT result = create_squircle_geometry(renderer->d2d_factory, rect, inset_radius, &shape);
+    if (FAILED(result)) return result;
+    renderer->d2d_context->DrawGeometry(shape, renderer->brush, stroke_width);
+    shape->Release();
   }
   return S_OK;
 }
@@ -1510,11 +1607,10 @@ extern "C" int32_t wox_renderer_draw_image(WoxRenderer *renderer, uint64_t image
     const D2D1_POINT_2F center = D2D1::Point2F(x + width * 0.5f, y + height * 0.5f);
     renderer->d2d_context->SetTransform(D2D1::Matrix3x2F::Rotation(degrees, center) * transform);
   }
-  ID2D1RoundedRectangleGeometry *clip_geometry = nullptr;
+  ID2D1Geometry *clip_geometry = nullptr;
   if (corner_radius > 0.0f) {
     const float radius = std::min(corner_radius, std::min(width, height) * 0.5f);
-    const D2D1_ROUNDED_RECT rounded = {destination, radius, radius};
-    result = renderer->d2d_factory->CreateRoundedRectangleGeometry(rounded, &clip_geometry);
+    result = create_squircle_geometry(renderer->d2d_factory, destination, radius, &clip_geometry);
     if (FAILED(result)) {
       renderer->d2d_context->SetTransform(transform);
       if (release_bitmap) {
@@ -1695,8 +1791,8 @@ static HRESULT blur_floating_material_backdrop(WoxRenderer *renderer, float x, f
   // Keep the exact rounded silhouette; clearing an axis-aligned envelope damages rotated corners.
   const D2D1_RECT_F bounds = {x, y, x + width, y + height};
   const float clamped_radius = std::min(std::max(0.0f, radius), std::min(width, height) * 0.5f);
-  ID2D1RoundedRectangleGeometry *shape = nullptr;
-  result = renderer->d2d_factory->CreateRoundedRectangleGeometry(D2D1::RoundedRect(bounds, clamped_radius, clamped_radius), &shape);
+  ID2D1Geometry *shape = nullptr;
+  result = create_squircle_geometry(renderer->d2d_factory, bounds, clamped_radius, &shape);
   if (SUCCEEDED(result)) {
     // COPY on the layer replaces all four channels through its antialiased mask, rather than
     // source-over compositing the blurred translucent backdrop onto the original a second time.

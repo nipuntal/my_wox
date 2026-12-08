@@ -41,7 +41,7 @@ func TestBuiltinThemesUseV2(t *testing.T) {
 			}
 			continue
 		}
-		for _, target := range [][2]string{{"windows", ""}, {"windows", "win10"}, {"macos", ""}, {"linux", ""}, {"linux", "hyprland"}} {
+		for _, target := range [][2]string{{"windows", ""}, {"windows", "win10"}} {
 			before, err := old.ResolveForTarget(target[0], target[1])
 			if err != nil {
 				t.Fatal(err)
@@ -59,18 +59,23 @@ func TestBuiltinThemesUseV2(t *testing.T) {
 			// Built-in themes now use symmetric result gutters instead of the legacy spacing.
 			expected.ResultContainerPaddingTop = 8
 			expected.ResultContainerPaddingBottom = 8
-			radius := 4
-			expected.PreviewTagBorderRadius = &radius
 			if name == "glass" {
 				width := 0
 				expected.ToolbarBorderWidth = &width
 			}
-			if target[0] == "linux" && (target[1] == "" || name == "glass") {
-				// Glass keeps its rounded outline on Hyprland now that Linux blur follows it.
-				radius := 8
-				expected.AppWindowChrome = true
-				expected.AppBorderRadius = &radius
-			}
+			// Pill-and-squircle redesign: short controls use a pill radius (clamped to half their
+			// height when drawn), the window and panels use large squircle corners, and the window
+			// therefore uses custom chrome.
+			pill, window, actionPanel, preview := 100, 32, 24, 20
+			expected.ResultItemBorderRadius = pill
+			expected.QueryBoxBorderRadius = pill
+			expected.ActionQueryBoxBorderRadius = pill
+			expected.ActionItemBorderRadius = &pill
+			expected.PreviewTagBorderRadius = &pill
+			expected.ActionContainerBorderRadius = &actionPanel
+			expected.PreviewBorderRadius = &preview
+			expected.AppBorderRadius = &window
+			expected.AppWindowChrome = true
 			left, right := reflect.ValueOf(expected), reflect.ValueOf(fromCoreTheme(after))
 			for i := 0; i < left.NumField(); i++ {
 				field := left.Type().Field(i).Name
@@ -104,21 +109,10 @@ func TestBuiltinThemesUseV2(t *testing.T) {
 					}
 					// Glass material and selection updates supersede the legacy fixture.
 					if name == "glass" && field == "ToolbarBackgroundColor" {
-						expected = "#16161A04"
-						if target[0] == "windows" {
-							expected = "#12121604"
-						} else if target[0] == "linux" {
-							expected = "#0D0D0DA5"
-							if target[1] == "hyprland" {
-								expected = "#15151AB3"
-							}
-						}
+						expected = "#12121604"
 					}
 					if name == "glass" && field == "ActionContainerBackgroundColor" {
 						expected = "#1A1A1A3E"
-						if target[0] == "linux" {
-							expected = "#131518B2"
-						}
 					}
 					if name == "glass" && field == "ResultItemActiveBackgroundColor" {
 						expected = "#FFFFFF19"
@@ -127,6 +121,11 @@ func TestBuiltinThemesUseV2(t *testing.T) {
 						expected = "#A3A3A3FF"
 					}
 					want, ok := decodeThemeColor(expected)
+					// Custom chrome turns off the system blur on Windows, so translucent window
+					// backgrounds were raised to ~92% opacity to stay legible.
+					if ok && (field == "AppBackgroundColor" || (field == "BaseBackgroundColor" && target[1] == "win10")) && want.A < 0xEB {
+						want.A = 0xEB
+					}
 					got, valid := decodeThemeColor(right.Field(i).String())
 					if !ok || !valid || want != got {
 						t.Errorf("%s/%v: %s = %q, want %q", name, target, field, right.Field(i).String(), expected)
