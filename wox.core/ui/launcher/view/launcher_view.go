@@ -200,7 +200,8 @@ func LauncherView(props LauncherViewProps) woxwidget.Widget {
 			{Child: body}, {Child: woxwidget.Container{Width: props.Width, Height: props.Height, Radius: radius, BorderColor: borderColor, BorderWidth: borderWidth}},
 		}}
 	}
-	window := woxwidget.Widget(woxwidget.Container{Width: props.Width, Height: props.Height, Color: props.Theme.Background, Surface: props.Theme.Surfaces.Get("App"), Radius: radius, Child: body})
+	window := woxwidget.Widget(woxwidget.Container{Width: props.Width, Height: props.Height, Color: props.Theme.Background, Surface: props.Theme.Surfaces.Get("App"), Radius: radius, Child: body,
+		Floating: props.Theme.AppMaterial != nil, Material: props.Theme.AppMaterial})
 	dragInsets := woxwidget.Insets{Top: contentBounds.Y, Left: contentBounds.X, Right: max(0, windowWidth-contentBounds.X-contentBounds.Width), Bottom: max(0, windowHeight-contentBounds.Y-contentBounds.Height)}
 	if props.PreviewOnly {
 		border := min(max(0, props.BorderWidth), min(windowWidth, windowHeight)/2)

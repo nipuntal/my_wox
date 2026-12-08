@@ -69,6 +69,10 @@ type FloatingMaterialStyle struct {
 	Sigma      float32
 	Brightness float32
 	Saturation float32
+	// LiquidGlass, when positive, turns the surface into refracting glass over the live
+	// desktop behind the window (Windows) at this refraction strength; Sigma becomes the frost
+	// blur. Other platforms and unsupported systems paint the tint instead.
+	LiquidGlass float32
 }
 
 func DefaultFloatingMaterialStyle() FloatingMaterialStyle {
@@ -86,7 +90,7 @@ func (s *FloatingMaterialStyle) Resolved() FloatingMaterialStyle {
 		target *float32
 		limit  float32
 	}{
-		{s.Sigma, &result.Sigma, 64}, {s.Brightness, &result.Brightness, 2}, {s.Saturation, &result.Saturation, 2},
+		{s.Sigma, &result.Sigma, 64}, {s.Brightness, &result.Brightness, 2}, {s.Saturation, &result.Saturation, 2}, {s.LiquidGlass, &result.LiquidGlass, 3},
 	} {
 		if !math.IsNaN(float64(item.source)) && !math.IsInf(float64(item.source), 0) {
 			*item.target = max(0, min(item.source, item.limit))

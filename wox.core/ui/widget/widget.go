@@ -397,7 +397,11 @@ func (w Container) layout(ctx context, available constraints) *node {
 	width = available.constrainWidth(width)
 	height = available.constrainHeight(height)
 	result := &node{bounds: woxui.Rect{Width: width, Height: height}}
-	if w.Floating {
+	if w.Floating && w.Material.Resolved().LiquidGlass > 0 {
+		// Liquid glass refracts the desktop behind the window, not earlier window content, so
+		// changes beneath it must not widen damage to the whole surface.
+		result.paint = w.PaintBackground
+	} else if w.Floating {
 		result.floating = true
 		result.materialMargin = 3 * w.Material.Resolved().Sigma
 		result.paint = w.PaintBackground

@@ -18,6 +18,8 @@ import (
 
 	"wox/util"
 	"wox/util/diagnostic"
+
+	"github.com/lxn/win"
 )
 
 type nativeRenderer struct {
@@ -379,6 +381,17 @@ func (r *nativeRenderer) render(displayList *DisplayList, scale float32) error {
 		case displayCommandBeginEmbeddedSurfaceOverlay:
 			commandResult = C.wox_renderer_begin_embedded_surface_overlay(r.handle)
 		case displayCommandFloatingMaterial:
+			if command.material.LiquidGlass > 0 {
+				commandResult = C.wox_renderer_liquid_glass(
+					r.handle,
+					C.float(command.rect.X), C.float(command.rect.Y), C.float(command.rect.Width), C.float(command.rect.Height),
+					C.float(command.radius), C.float(command.material.LiquidGlass), C.float(command.material.Sigma),
+					C.float(command.material.Brightness), C.float(command.material.Saturation),
+					C.uint8_t(command.color.R), C.uint8_t(command.color.G), C.uint8_t(command.color.B), C.uint8_t(command.color.A),
+					C.uint8_t(command.edge.R), C.uint8_t(command.edge.G), C.uint8_t(command.edge.B), C.uint8_t(command.edge.A),
+				)
+				break
+			}
 			commandResult = C.wox_renderer_floating_material(
 				r.handle,
 				C.float(command.rect.X),
@@ -590,4 +603,34 @@ func (r *nativeRenderer) visibilitySettle() error {
 		return hresultError("settle visibility animation", result)
 	}
 	return nil
+}
+
+// liquidGlassPoll folds desktop changes into the glass backdrop and reports the physical client
+// rect that must repaint because the desktop changed beneath the glass.
+func (r *nativeRenderer) liquidGlassPoll() (win.RECT, bool) {
+	if r == nil || r.handle == nil {
+		return win.RECT{}, false
+	}
+	var x, y, width, height C.int32_t
+	if C.wox_renderer_liquid_glass_poll(r.handle, &x, &y, &width, &height) == 0 {
+		return win.RECT{}, false
+	}
+	return win.RECT{Left: int32(x), Top: int32(y), Right: int32(x + width), Bottom: int32(y + height)}, true
+}
+
+// liquidGlassSuspend stops desktop polling and frees the backdrop copy while the window is hidden.
+func (r *nativeRenderer) liquidGlassSuspend() {
+	if r != nil && r.handle != nil {
+		C.wox_renderer_liquid_glass_suspend(r.handle)
+	}
+}
+
+// testWindowsLiquidGlass renders the liquid glass over a BGRA backdrop through offscreen WARP.
+// The window's client origin sits at (originX, originY) inside the backdrop.
+func testWindowsLiquidGlass(backdrop []byte, backdropWidth, backdropHeight, originX, originY int, width, height int, scale float32, rect Rect, radius, strength, frost float32, tintAlpha uint8) ([]byte, int) {
+	pixels := make([]byte, width*height*4)
+	status := C.wox_renderer_test_liquid_glass((*C.uint8_t)(unsafe.Pointer(&backdrop[0])), C.int32_t(backdropWidth), C.int32_t(backdropHeight), C.int32_t(originX), C.int32_t(originY),
+		(*C.uint8_t)(unsafe.Pointer(&pixels[0])), C.int32_t(width), C.int32_t(height), C.float(scale),
+		C.float(rect.X), C.float(rect.Y), C.float(rect.Width), C.float(rect.Height), C.float(radius), C.float(strength), C.float(frost), C.uint8_t(tintAlpha))
+	return pixels, int(status)
 }

@@ -130,7 +130,9 @@ type Theme struct {
 	PreviewPropertyContent woxui.Color
 	ToolbarBackground      woxui.Color
 	ToolbarMaterial        *woxui.FloatingMaterialStyle
-	ToolbarText            woxui.Color
+	// AppMaterial, when set, paints the window background as a material (liquid glass).
+	AppMaterial *woxui.FloatingMaterialStyle
+	ToolbarText woxui.Color
 }
 
 // DisabledContentAlpha is the shared reduced emphasis for disabled labels and icons.

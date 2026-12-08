@@ -18,6 +18,11 @@ int32_t wox_renderer_set_corner_radius(WoxRenderer *renderer, float physical_rad
 int32_t wox_renderer_visibility_prepare(WoxRenderer *renderer, float center_x, float center_y, float blur_scale, float start_offset);
 int32_t wox_renderer_visibility_animate(WoxRenderer *renderer, int32_t entering, float center_x, float center_y, float blur_scale, float start_offset, float *duration);
 int32_t wox_renderer_visibility_settle(WoxRenderer *renderer);
+int32_t wox_renderer_liquid_glass(WoxRenderer *renderer, float x, float y, float width, float height, float radius, float strength, float frost_sigma, float brightness, float saturation, uint8_t tint_red, uint8_t tint_green, uint8_t tint_blue, uint8_t tint_alpha, uint8_t edge_red, uint8_t edge_green, uint8_t edge_blue, uint8_t edge_alpha);
+int32_t wox_renderer_liquid_glass_poll(WoxRenderer *renderer, int32_t *x, int32_t *y, int32_t *width, int32_t *height);
+void wox_renderer_liquid_glass_suspend(WoxRenderer *renderer);
+int32_t wox_renderer_test_liquid_glass_backdrop(WoxRenderer *renderer, const uint8_t *bgra, uint32_t width, uint32_t height, int32_t client_x, int32_t client_y);
+int32_t wox_renderer_test_liquid_glass(const uint8_t *backdrop, int32_t backdrop_width, int32_t backdrop_height, int32_t backdrop_x, int32_t backdrop_y, uint8_t *pixels, int32_t width, int32_t height, float scale, float x, float y, float glass_width, float glass_height, float radius, float strength, float frost_sigma, uint8_t tint_alpha);
 
 // WoxRendererGpuMemory carries what the graphics driver attributes to this process, already split
 // by where the memory physically lives. System memory the driver holds on our behalf shows up in

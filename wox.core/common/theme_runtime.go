@@ -116,6 +116,7 @@ type Theme struct {
 	ToolbarBlurSigma       *float64 `json:",omitempty"`
 	ToolbarBlurBrightness  *float64 `json:",omitempty"`
 	ToolbarBlurSaturation  *float64 `json:",omitempty"`
+	AppLiquidGlass         *float64 `json:",omitempty"`
 	ToolbarBorderColor     string   `json:",omitempty"`
 	ToolbarBorderWidth     *int     `json:",omitempty"`
 	ToolbarPaddingLeft     int

@@ -68,11 +68,11 @@
   "ToolbarPaddingLeft": 10,
   "ToolbarPaddingRight": 10,
   "windows": {
-    "AppBackgroundColor": "#121216EB",
+    "AppBackgroundColor": "#12121659",
     "ToolbarBackgroundColor": "#12121604",
     "variants": {
       "win10": {
-        "AppBackgroundColor": "#121216EB",
+        "AppBackgroundColor": "#12121659",
         "BaseBackgroundColor": "#121216EB",
         "ToolbarBackgroundColor": "#12121604"
       }
@@ -102,5 +102,6 @@
   "ActionItemHotkeyBorderColor": "#D8D8E04D",
   "ActionItemActiveHotkeyBorderColor": "#FFFFFF66",
   "AppBorderRadius": 32,
-  "PreviewBorderRadius": 20
+  "PreviewBorderRadius": 20,
+  "AppLiquidGlass": 1.8
 }

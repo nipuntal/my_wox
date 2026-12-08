@@ -241,7 +241,7 @@ func (d *DisplayList) replaySnapshotCommand(command displayCommand, transform Af
 	}
 	command.transform, command.transformed = transform, transform != IdentityTransform()
 	d.appendRecordedCommand(command)
-	if command.kind == displayCommandFloatingMaterial {
+	if command.kind == displayCommandFloatingMaterial && command.material.LiquidGlass == 0 {
 		d.floatingMaterials = append(d.floatingMaterials, transform.Bounds(command.rect))
 		d.materialMargin = max(d.materialMargin, 3*command.material.Sigma)
 	}

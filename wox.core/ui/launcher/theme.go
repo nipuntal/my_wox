@@ -158,6 +158,7 @@ type themeData struct {
 	ToolbarBlurSigma                     *float64 `json:",omitempty"`
 	ToolbarBlurBrightness                *float64 `json:",omitempty"`
 	ToolbarBlurSaturation                *float64 `json:",omitempty"`
+	AppLiquidGlass                       *float64 `json:",omitempty"`
 	ToolbarBorderColor                   string
 	ToolbarBorderWidth                   *int
 	ToolbarPaddingLeft                   int
@@ -293,6 +294,7 @@ type uiPalette struct {
 	previewPropertyContent woxui.Color
 	toolbarBackground      woxui.Color
 	toolbarMaterial        *woxui.FloatingMaterialStyle
+	appMaterial            *woxui.FloatingMaterialStyle
 	toolbarText            woxui.Color
 	toolbarPadding         woxwidget.Insets
 }
@@ -435,6 +437,7 @@ func (palette uiPalette) componentTheme() woxcomponent.Theme {
 		PreviewPropertyContent: palette.previewPropertyContent,
 		ToolbarBackground:      palette.toolbarBackground,
 		ToolbarMaterial:        palette.toolbarMaterial,
+		AppMaterial:            palette.appMaterial,
 		ToolbarText:            palette.toolbarText,
 	}
 }
@@ -728,6 +731,7 @@ func paletteForTheme(theme themeData) uiPalette {
 		previewPropertyContent: parseThemeColor(theme.PreviewPropertyContentColor, fallback.previewPropertyContent),
 		toolbarBackground:      parseThemeColor(theme.ToolbarBackgroundColor, fallback.toolbarBackground),
 		toolbarMaterial:        toolbarMaterialForTheme(theme),
+		appMaterial:            appMaterialForTheme(theme),
 		toolbarText:            parseThemeColor(theme.ToolbarFontColor, fallback.toolbarText),
 		toolbarPadding:         themeInsets(theme.ToolbarPaddingLeft, 0, theme.ToolbarPaddingRight, 0),
 	}
@@ -874,6 +878,16 @@ func optionalThemeColor(value string) *woxui.Color {
 }
 
 // toolbarMaterialForTheme keeps omitted controls on the platform's existing material.
+// appMaterialForTheme turns the window background into liquid glass when the theme asks for it.
+// The frost is light on purpose: enough to keep text readable, little enough that the rim's
+// refraction of the desktop stays visible.
+func appMaterialForTheme(theme themeData) *woxui.FloatingMaterialStyle {
+	if theme.AppLiquidGlass == nil || *theme.AppLiquidGlass <= 0 {
+		return nil
+	}
+	return &woxui.FloatingMaterialStyle{Sigma: 2, Brightness: 1.05, Saturation: 1.4, LiquidGlass: float32(*theme.AppLiquidGlass)}
+}
+
 func toolbarMaterialForTheme(theme themeData) *woxui.FloatingMaterialStyle {
 	if theme.ToolbarBlurSigma == nil && theme.ToolbarBlurBrightness == nil && theme.ToolbarBlurSaturation == nil {
 		return nil

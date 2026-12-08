@@ -160,7 +160,12 @@ struct WoxRenderer {
   // Line boxes for the mixed-script sample, keyed by font, size, and style.
   StableLineBox stable_line_boxes[16] = {};
   int stable_line_box_cursor = 0;
+  // Owning window, used by the liquid glass backdrop (capture exclusion, polling timer).
+  HWND hwnd = nullptr;
+  struct LiquidGlass *glass = nullptr;
 };
+
+static void destroy_liquid_glass(WoxRenderer *renderer);
 
 static std::mutex shared_d3d_device_mutex;
 static ID3D11Device *shared_d3d_device = nullptr;
@@ -955,6 +960,7 @@ static void destroy_renderer(WoxRenderer *renderer) {
   if (renderer == nullptr) {
     return;
   }
+  destroy_liquid_glass(renderer);
 
   if (renderer->frame_open && renderer->d2d_context != nullptr) {
     wox_renderer_clear_clip(renderer);
@@ -1016,6 +1022,7 @@ extern "C" int32_t wox_renderer_create(uintptr_t window_handle, uint32_t width, 
 
   auto *renderer = new WoxRenderer();
   *renderer_out = nullptr;
+  renderer->hwnd = reinterpret_cast<HWND>(window_handle);
   renderer->embedded_surface_overlay_enabled = enable_embedded_surface_overlay != 0;
   renderer->width = width == 0 ? 1 : width;
   renderer->height = height == 0 ? 1 : height;
@@ -2389,6 +2396,575 @@ extern "C" int32_t wox_renderer_set_corner_radius(WoxRenderer *renderer, float p
 }
 
 // ---------------------------------------------------------------------------------------------
+// Liquid glass: the launcher background refracts the live desktop behind the window.
+//
+// Backdrop. The window is excluded from capture (WDA_EXCLUDEFROMCAPTURE), so Desktop
+// Duplication on the renderer's own device sees exactly what lies behind it. A GPU copy of the
+// output is kept current from the frame's dirty and move rectangles; nothing reaches the CPU.
+// Everything runs on the window thread: a 16ms timer (only while the glass is visible) polls
+// with a zero timeout, which returns immediately when nothing changed, and only a change under
+// the glass invalidates the window.
+//
+// Optics. Per window size the CPU traces a vertical view ray through a convex squircle bevel
+// (Snell's law, n = 1.50) onto the backplane and stores the lateral offset in a half-float
+// displacement map; red and blue use their own refractive index for dispersion. A lighting map
+// holds two Blinn-Phong highlights and a Schlick Fresnel rim from the same surface normals.
+// Both maps are cached, so a frame only runs built-in Direct2D effects on the GPU: frost blur,
+// saturation, three displacement passes (one per colour channel) recombined additively, the
+// exact squircle silhouette as a layer mask, then tint and lighting.
+// ---------------------------------------------------------------------------------------------
+
+namespace liquid_glass {
+
+constexpr UINT_PTR kTimerId = 0x574C47;  // keep in sync with liquidGlassTimerID in window_windows.go
+constexpr UINT kPollIntervalMs = 16;
+constexpr float kIorGreen = 1.50f;
+// Real crown glass disperses by about +-0.01; Liquid Glass exaggerates the fringe for effect.
+constexpr float kIorRed = 1.47f;
+constexpr float kIorBlue = 1.54f;
+constexpr float kBezel = 24.0f;          // logical px of the curved rim
+constexpr float kDomeHeight = 0.9f;      // rim height relative to the bezel width
+constexpr float kBaseThickness = 0.5f;   // flat slab under the rim, relative to the bezel width
+constexpr DWORD kExcludeFromCapture = 0x00000011;  // WDA_EXCLUDEFROMCAPTURE (Windows 10 2004+)
+
+struct Maps {
+  ID2D1Bitmap1 *displacement = nullptr;
+  ID2D1Bitmap1 *lighting = nullptr;
+  int32_t glass_width = 0, glass_height = 0, margin = 0;
+  float radius = -1.0f, bezel = -1.0f;
+  float max_offset = 1.0f;            // displacement encoded as [-max_offset, max_offset]
+  float ratio_red = 1.0f, ratio_blue = 1.0f;
+};
+
+}  // namespace liquid_glass
+
+struct LiquidGlass {
+  // Desktop backdrop.
+  IDXGIOutputDuplication *duplication = nullptr;
+  ID3D11Texture2D *desktop_copy = nullptr;
+  ID2D1Bitmap1 *desktop_bitmap = nullptr;
+  HMONITOR monitor = nullptr;
+  RECT output_rect = {};              // desktop coordinates of the duplicated output
+  bool has_frame = false;
+  bool affinity_set = false;
+  bool unavailable = false;           // permanent: OS too old or capture exclusion refused
+  ULONGLONG retry_after = 0;          // transient failures (secure desktop, mode change)
+  bool timer_running = false;
+  bool test_mode = false;
+  POINT test_client_origin = {};
+  // Glass region in output coordinates, including the refraction margin, for poll filtering.
+  RECT watched = {};
+  POINT client_origin = {};           // client (0,0) in output coordinates
+  // Cached optics and effect graph.
+  liquid_glass::Maps maps;
+  ID2D1Effect *crop = nullptr, *translate = nullptr, *border = nullptr, *blur = nullptr, *saturation = nullptr;
+  ID2D1Effect *displace[3] = {};
+  ID2D1Effect *channel[3] = {};
+  ID2D1Effect *composite = nullptr;
+};
+
+namespace liquid_glass {
+
+inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+inline float rounded_rect_sdf(float px, float py, float bx, float by, float r) {
+  const float qx = std::fabs(px) - bx + r, qy = std::fabs(py) - by + r;
+  const float ox = std::max(qx, 0.0f), oy = std::max(qy, 0.0f);
+  return std::min(std::max(qx, qy), 0.0f) + std::sqrt(ox * ox + oy * oy) - r;
+}
+
+// Height and slope of the convex squircle rim at x in [0,1] (0 = outer edge, 1 = top of the
+// rim), both in units of the bezel width.
+inline void rim_profile(float x, float *height, float *slope) {
+  x = clampf(x, 0.002f, 1.0f);
+  const float s = 1.0f - x;
+  const float s4 = s * s * s * s;
+  const float inner = std::max(1.0f - s4, 1e-6f);
+  *height = kDomeHeight * std::pow(inner, 0.25f);
+  *slope = kDomeHeight * s * s * s * std::pow(inner, -0.75f);
+}
+
+// Lateral travel, in bezel widths, of a vertical view ray refracted by the rim at x and carried
+// through the glass down to the backplane.
+inline float refraction_offset(float x, float ior) {
+  float height = 0.0f, slope = 0.0f;
+  rim_profile(x, &height, &slope);
+  const float theta = std::atan(slope);
+  const float theta_t = std::asin(std::sin(theta) / ior);
+  return (height + kBaseThickness) * std::tan(theta - theta_t);
+}
+
+inline uint16_t to_half(float value) {
+  uint32_t bits;
+  std::memcpy(&bits, &value, sizeof(bits));
+  const uint32_t sign = (bits >> 16) & 0x8000u;
+  const int32_t exponent = static_cast<int32_t>((bits >> 23) & 0xffu) - 127 + 15;
+  const uint32_t mantissa = bits & 0x7fffffu;
+  if (exponent <= 0) return static_cast<uint16_t>(sign);
+  if (exponent >= 31) return static_cast<uint16_t>(sign | 0x7c00u);
+  return static_cast<uint16_t>(sign | ((static_cast<uint32_t>(exponent) << 10) + ((mantissa + 0x1000u) >> 13)));
+}
+
+// build_maps traces the optics for one glass size. Pixels outside the rim are neutral, so the
+// per-pixel work is confined to the bezel band.
+HRESULT build_maps(ID2D1DeviceContext *context, Maps *maps, int32_t glass_width, int32_t glass_height, float radius, float bezel, int32_t margin) {
+  release_com(&maps->displacement);
+  release_com(&maps->lighting);
+  const int32_t width = glass_width + 2 * margin, height = glass_height + 2 * margin;
+  const float half_x = glass_width * 0.5f, half_y = glass_height * 0.5f;
+  const float r = std::min(radius, std::min(half_x, half_y));
+  bezel = std::max(1.0f, std::min(bezel, std::min(half_x, half_y)));
+  const float max_offset = std::max(1.0f, refraction_offset(0.002f, kIorBlue) * bezel);
+  // Dispersion is applied by scaling one map per channel; the ratio is taken mid-rim, where
+  // the fringe is most visible.
+  const float reference = refraction_offset(0.12f, kIorGreen);
+  maps->ratio_red = refraction_offset(0.12f, kIorRed) / reference;
+  maps->ratio_blue = refraction_offset(0.12f, kIorBlue) / reference;
+
+  std::vector<uint16_t> displacement(static_cast<size_t>(width) * height * 4);
+  std::vector<uint8_t> lighting(static_cast<size_t>(width) * height * 4, 0);
+  const uint16_t neutral = to_half(0.5f), one = to_half(1.0f);
+  for (size_t i = 0; i < displacement.size(); i += 4) {
+    displacement[i] = neutral;
+    displacement[i + 1] = neutral;
+    displacement[i + 2] = neutral;
+    displacement[i + 3] = one;
+  }
+  // Light from the upper left (screen y grows downward) and a weaker bounce from the lower right.
+  const float l1[3] = {-0.40f, -0.80f, 0.45f}, l2[3] = {0.40f, 0.80f, 0.45f};
+  float h1[3], h2[3];
+  const auto half_vector = [](const float l[3], float h[3]) {
+    const float n = std::sqrt(l[0] * l[0] + l[1] * l[1] + l[2] * l[2]);
+    h[0] = l[0] / n;
+    h[1] = l[1] / n;
+    h[2] = l[2] / n + 1.0f;
+    const float m = std::sqrt(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]);
+    h[0] /= m;
+    h[1] /= m;
+    h[2] /= m;
+  };
+  half_vector(l1, h1);
+  half_vector(l2, h2);
+  const auto shade = [&](float nx, float ny, float nz) {
+    const float s1 = std::pow(std::max(0.0f, nx * h1[0] + ny * h1[1] + nz * h1[2]), 40.0f);
+    const float s2 = std::pow(std::max(0.0f, nx * h2[0] + ny * h2[1] + nz * h2[2]), 40.0f) * 0.4f;
+    const float fresnel = 0.04f + 0.96f * std::pow(1.0f - clampf(nz, 0.0f, 1.0f), 5.0f);
+    return clampf(s1 * 0.75f + s2 + fresnel * 0.45f, 0.0f, 0.9f);
+  };
+  const uint8_t interior = static_cast<uint8_t>(std::lround(shade(0.0f, 0.0f, 1.0f) * 255.0f));
+  const float center_x = margin + half_x, center_y = margin + half_y;
+  const float e = 0.5f;
+  for (int32_t py = 0; py < height; ++py) {
+    for (int32_t px = 0; px < width; ++px) {
+      const float x = px + 0.5f - center_x, y = py + 0.5f - center_y;
+      const float sdf = rounded_rect_sdf(x, y, half_x, half_y, r);
+      if (sdf >= 0.0f) continue;
+      const size_t index = (static_cast<size_t>(py) * width + px) * 4;
+      const float inward = -sdf;
+      if (inward >= bezel) {
+        lighting[index] = lighting[index + 1] = lighting[index + 2] = lighting[index + 3] = interior;
+        continue;
+      }
+      // Inward edge normal from the distance field's gradient.
+      float gx = rounded_rect_sdf(x + e, y, half_x, half_y, r) - rounded_rect_sdf(x - e, y, half_x, half_y, r);
+      float gy = rounded_rect_sdf(x, y + e, half_x, half_y, r) - rounded_rect_sdf(x, y - e, half_x, half_y, r);
+      const float g = std::sqrt(gx * gx + gy * gy);
+      if (g < 1e-6f) continue;
+      const float dx = -gx / g, dy = -gy / g;
+      const float rim = inward / bezel;
+      // The ray bends toward the inward normal, so each rim pixel shows the backdrop a little
+      // further inside: the compressed, lensed band characteristic of thick glass.
+      const float offset = refraction_offset(rim, kIorGreen) * bezel / max_offset;
+      displacement[index] = to_half(0.5f + 0.5f * dx * offset);
+      displacement[index + 1] = to_half(0.5f + 0.5f * dy * offset);
+      float rim_height = 0.0f, slope = 0.0f;
+      rim_profile(rim, &rim_height, &slope);
+      float nx = -slope * dx, ny = -slope * dy, nz = 1.0f;
+      const float n = std::sqrt(nx * nx + ny * ny + nz * nz);
+      const uint8_t a = static_cast<uint8_t>(std::lround(shade(nx / n, ny / n, nz / n) * 255.0f));
+      lighting[index] = lighting[index + 1] = lighting[index + 2] = lighting[index + 3] = a;
+    }
+  }
+  const D2D1_BITMAP_PROPERTIES1 float_props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_R16G16B16A16_FLOAT, D2D1_ALPHA_MODE_PREMULTIPLIED));
+  HRESULT result = context->CreateBitmap(D2D1::SizeU(width, height), displacement.data(), width * 8, &float_props, &maps->displacement);
+  const D2D1_BITMAP_PROPERTIES1 light_props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+  if (SUCCEEDED(result)) result = context->CreateBitmap(D2D1::SizeU(width, height), lighting.data(), width * 4, &light_props, &maps->lighting);
+  if (FAILED(result)) {
+    release_com(&maps->displacement);
+    release_com(&maps->lighting);
+    return result;
+  }
+  maps->glass_width = glass_width;
+  maps->glass_height = glass_height;
+  maps->margin = margin;
+  maps->radius = radius;
+  maps->bezel = bezel;
+  maps->max_offset = max_offset;
+  return S_OK;
+}
+
+HRESULT ensure_effects(ID2D1DeviceContext *context, LiquidGlass *glass) {
+  if (glass->composite != nullptr) return S_OK;
+  HRESULT result = context->CreateEffect(CLSID_D2D1Crop, &glass->crop);
+  if (SUCCEEDED(result)) result = context->CreateEffect(CLSID_D2D12DAffineTransform, &glass->translate);
+  if (SUCCEEDED(result)) result = context->CreateEffect(CLSID_D2D1Border, &glass->border);
+  if (SUCCEEDED(result)) result = context->CreateEffect(CLSID_D2D1GaussianBlur, &glass->blur);
+  if (SUCCEEDED(result)) result = context->CreateEffect(CLSID_D2D1Saturation, &glass->saturation);
+  for (int c = 0; c < 3 && SUCCEEDED(result); ++c) {
+    result = context->CreateEffect(CLSID_D2D1DisplacementMap, &glass->displace[c]);
+    if (SUCCEEDED(result)) result = context->CreateEffect(CLSID_D2D1ColorMatrix, &glass->channel[c]);
+  }
+  if (SUCCEEDED(result)) result = context->CreateEffect(CLSID_D2D1Composite, &glass->composite);
+  if (FAILED(result)) return result;
+  glass->translate->SetInputEffect(0, glass->crop);
+  glass->border->SetInputEffect(0, glass->translate);
+  glass->border->SetValue(D2D1_BORDER_PROP_EDGE_MODE_X, D2D1_BORDER_EDGE_MODE_CLAMP);
+  glass->border->SetValue(D2D1_BORDER_PROP_EDGE_MODE_Y, D2D1_BORDER_EDGE_MODE_CLAMP);
+  glass->blur->SetInputEffect(0, glass->border);
+  glass->blur->SetValue(D2D1_GAUSSIANBLUR_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+  // MinGW's d2d1effects.h omits these enumerators; the values are fixed by the Direct2D ABI.
+  glass->blur->SetValue(D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, static_cast<UINT32>(1));  // BALANCED
+  glass->saturation->SetInputEffect(0, glass->blur);
+  glass->composite->SetInputCount(3);
+  glass->composite->SetValue(D2D1_COMPOSITE_PROP_MODE, D2D1_COMPOSITE_MODE_PLUS);
+  for (int c = 0; c < 3; ++c) {
+    glass->displace[c]->SetInputEffect(0, glass->saturation);
+    glass->displace[c]->SetValue(D2D1_DISPLACEMENTMAP_PROP_X_CHANNEL_SELECT, D2D1_CHANNEL_SELECTOR_R);
+    glass->displace[c]->SetValue(D2D1_DISPLACEMENTMAP_PROP_Y_CHANNEL_SELECT, D2D1_CHANNEL_SELECTOR_G);
+    // Sample the half-float map at full precision instead of the default 8 bits per channel.
+    glass->displace[c]->SetValue(D2D1_PROPERTY_PRECISION, D2D1_BUFFER_PRECISION_16BPC_FLOAT);
+    glass->channel[c]->SetInputEffect(0, glass->displace[c]);
+    glass->composite->SetInputEffect(c, glass->channel[c]);
+  }
+  return S_OK;
+}
+
+void release_backdrop(WoxRenderer *renderer, LiquidGlass *glass) {
+  if (glass->timer_running && renderer->hwnd != nullptr) KillTimer(renderer->hwnd, kTimerId);
+  glass->timer_running = false;
+  release_com(&glass->duplication);
+  release_com(&glass->desktop_bitmap);
+  release_com(&glass->desktop_copy);
+  glass->has_frame = false;
+  glass->monitor = nullptr;
+}
+
+bool os_supports_capture_exclusion() {
+  using RtlGetVersionFn = LONG(WINAPI *)(OSVERSIONINFOW *);
+  const auto rtl_get_version = reinterpret_cast<RtlGetVersionFn>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")));
+  OSVERSIONINFOW info = {};
+  info.dwOSVersionInfoSize = sizeof(info);
+  // Older builds treat WDA_EXCLUDEFROMCAPTURE as WDA_MONITOR, which would capture a black hole.
+  return rtl_get_version != nullptr && rtl_get_version(&info) == 0 && info.dwBuildNumber >= 19041;
+}
+
+// open_duplication starts duplicating the output under `monitor` on the renderer's adapter and
+// seeds the GPU copy with one complete frame.
+bool open_duplication(WoxRenderer *renderer, LiquidGlass *glass, HMONITOR monitor) {
+  IDXGIDevice *dxgi = nullptr;
+  IDXGIAdapter *adapter = nullptr;
+  IDXGIOutput1 *output1 = nullptr;
+  DXGI_OUTPUT_DESC output_desc = {};
+  if (SUCCEEDED(renderer->device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void **>(&dxgi))) && SUCCEEDED(dxgi->GetAdapter(&adapter))) {
+    IDXGIOutput *output = nullptr;
+    for (UINT i = 0; output1 == nullptr && SUCCEEDED(adapter->EnumOutputs(i, &output)); ++i) {
+      if (SUCCEEDED(output->GetDesc(&output_desc)) && output_desc.Monitor == monitor) {
+        output->QueryInterface(__uuidof(IDXGIOutput1), reinterpret_cast<void **>(&output1));
+      }
+      release_com(&output);
+    }
+  }
+  release_com(&adapter);
+  release_com(&dxgi);
+  // A monitor driven by another adapter cannot share textures with this device; skip glass there.
+  bool ok = output1 != nullptr && SUCCEEDED(output1->DuplicateOutput(renderer->device, &glass->duplication));
+  release_com(&output1);
+  DXGI_OUTDUPL_DESC dupl = {};
+  if (ok) {
+    glass->duplication->GetDesc(&dupl);
+    ok = dupl.Rotation == DXGI_MODE_ROTATION_IDENTITY || dupl.Rotation == DXGI_MODE_ROTATION_UNSPECIFIED;
+  }
+  if (ok) {
+    D3D11_TEXTURE2D_DESC desc = {};
+    desc.Width = dupl.ModeDesc.Width;
+    desc.Height = dupl.ModeDesc.Height;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    ok = SUCCEEDED(renderer->device->CreateTexture2D(&desc, nullptr, &glass->desktop_copy));
+  }
+  if (ok) {
+    IDXGISurface *surface = nullptr;
+    const D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
+    ok = SUCCEEDED(glass->desktop_copy->QueryInterface(__uuidof(IDXGISurface), reinterpret_cast<void **>(&surface))) &&
+         SUCCEEDED(renderer->d2d_context->CreateBitmapFromDxgiSurface(surface, &props, &glass->desktop_bitmap));
+    release_com(&surface);
+  }
+  if (ok) {
+    // The first frame after DuplicateOutput always carries the complete desktop image.
+    DXGI_OUTDUPL_FRAME_INFO info = {};
+    IDXGIResource *resource = nullptr;
+    if (SUCCEEDED(glass->duplication->AcquireNextFrame(200, &info, &resource))) {
+      ID3D11Texture2D *frame = nullptr;
+      ID3D11DeviceContext *context = nullptr;
+      renderer->device->GetImmediateContext(&context);
+      if (SUCCEEDED(resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void **>(&frame)))) {
+        context->CopyResource(glass->desktop_copy, frame);
+        glass->has_frame = true;
+      }
+      release_com(&frame);
+      release_com(&context);
+      release_com(&resource);
+      glass->duplication->ReleaseFrame();
+    }
+    ok = glass->has_frame;
+  }
+  if (!ok) {
+    release_backdrop(renderer, glass);
+    glass->retry_after = GetTickCount64() + 1000;
+    return false;
+  }
+  glass->monitor = monitor;
+  glass->output_rect = output_desc.DesktopCoordinates;
+  return true;
+}
+
+// ensure_backdrop makes the desktop copy current for a glass at client rect (x, y, w, h) plus
+// margin, all in physical pixels, and records where that region sits on the output.
+bool ensure_backdrop(WoxRenderer *renderer, LiquidGlass *glass, int32_t x, int32_t y, int32_t w, int32_t h, int32_t margin) {
+  if (glass->test_mode) {
+    glass->client_origin = glass->test_client_origin;
+    return glass->desktop_bitmap != nullptr;
+  }
+  if (glass->unavailable || renderer->hwnd == nullptr) return false;
+  POINT origin = {0, 0};
+  if (!ClientToScreen(renderer->hwnd, &origin)) return false;
+  const POINT center = {origin.x + x + w / 2, origin.y + y + h / 2};
+  const HMONITOR monitor = MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST);
+  if (glass->duplication != nullptr && glass->monitor != monitor) release_backdrop(renderer, glass);
+  if (glass->duplication == nullptr) {
+    if (GetTickCount64() < glass->retry_after) return false;
+    if (!glass->affinity_set) {
+      if (!os_supports_capture_exclusion() || !SetWindowDisplayAffinity(renderer->hwnd, kExcludeFromCapture)) {
+        glass->unavailable = true;
+        return false;
+      }
+      glass->affinity_set = true;
+    }
+    if (!open_duplication(renderer, glass, monitor)) return false;
+  }
+  if (!glass->timer_running) {
+    glass->timer_running = SetTimer(renderer->hwnd, kTimerId, kPollIntervalMs, nullptr) != 0;
+  }
+  glass->client_origin = {origin.x - glass->output_rect.left, origin.y - glass->output_rect.top};
+  glass->watched = {glass->client_origin.x + x - margin, glass->client_origin.y + y - margin,
+                    glass->client_origin.x + x + w + margin, glass->client_origin.y + y + h + margin};
+  return glass->has_frame;
+}
+
+}  // namespace liquid_glass
+
+static void destroy_liquid_glass(WoxRenderer *renderer) {
+  LiquidGlass *glass = renderer->glass;
+  if (glass == nullptr) return;
+  liquid_glass::release_backdrop(renderer, glass);
+  release_com(&glass->maps.displacement);
+  release_com(&glass->maps.lighting);
+  release_com(&glass->crop);
+  release_com(&glass->translate);
+  release_com(&glass->border);
+  release_com(&glass->blur);
+  release_com(&glass->saturation);
+  for (int c = 0; c < 3; ++c) {
+    release_com(&glass->displace[c]);
+    release_com(&glass->channel[c]);
+  }
+  release_com(&glass->composite);
+  delete glass;
+  renderer->glass = nullptr;
+}
+
+// wox_renderer_liquid_glass draws the glass for a logical rect, then its tint and edge. It falls
+// back to an opaque-enough tint when the backdrop is unavailable.
+extern "C" int32_t wox_renderer_liquid_glass(WoxRenderer *renderer, float x, float y, float width, float height, float radius, float strength, float frost_sigma, float brightness, float saturation, uint8_t tint_red, uint8_t tint_green, uint8_t tint_blue, uint8_t tint_alpha, uint8_t edge_red, uint8_t edge_green, uint8_t edge_blue, uint8_t edge_alpha) {
+  if (renderer == nullptr || !renderer->frame_open || renderer->brush == nullptr) return E_UNEXPECTED;
+  if (width <= 0.0f || height <= 0.0f) return E_INVALIDARG;
+  D2D1::Matrix3x2F transform;
+  renderer->d2d_context->GetTransform(&transform);
+  const bool axis_aligned = transform._12 == 0.0f && transform._21 == 0.0f && transform._11 > 0.0f && transform._22 > 0.0f;
+  bool drawn = false;
+  if (axis_aligned && !renderer->overlay_active) {
+    if (renderer->glass == nullptr) renderer->glass = new (std::nothrow) LiquidGlass();
+    LiquidGlass *glass = renderer->glass;
+    const int32_t gx = static_cast<int32_t>(std::lround(x * transform._11 + transform._31));
+    const int32_t gy = static_cast<int32_t>(std::lround(y * transform._22 + transform._32));
+    const int32_t gw = static_cast<int32_t>(std::lround(width * transform._11));
+    const int32_t gh = static_cast<int32_t>(std::lround(height * transform._22));
+    const float scale = transform._11;
+    const float radius_px = radius * scale;
+    const float bezel_px = liquid_glass::kBezel * scale;
+    const float sigma_px = std::max(0.0f, frost_sigma) * scale;
+    strength = liquid_glass::clampf(strength, 0.0f, 3.0f);
+    if (glass != nullptr && gw > 2 && gh > 2) {
+      // The margin covers the furthest refracted sample plus the blur kernel.
+      const float reach = liquid_glass::refraction_offset(0.002f, liquid_glass::kIorBlue) * std::min(bezel_px, std::min(gw, gh) * 0.5f) * strength;
+      const int32_t margin = static_cast<int32_t>(std::ceil(reach + 3.0f * sigma_px + 2.0f));
+      HRESULT result = S_OK;
+      if (liquid_glass::ensure_backdrop(renderer, glass, gx, gy, gw, gh, margin)) {
+        liquid_glass::Maps &maps = glass->maps;
+        if (maps.displacement == nullptr || maps.glass_width != gw || maps.glass_height != gh || maps.margin != margin || maps.radius != radius_px || maps.bezel != std::max(1.0f, std::min(bezel_px, std::min(gw, gh) * 0.5f))) {
+          result = liquid_glass::build_maps(renderer->d2d_context, &maps, gw, gh, radius_px, bezel_px, margin);
+        }
+        if (SUCCEEDED(result)) result = liquid_glass::ensure_effects(renderer->d2d_context, glass);
+        if (SUCCEEDED(result)) {
+          const float left = static_cast<float>(glass->client_origin.x + gx - margin);
+          const float top = static_cast<float>(glass->client_origin.y + gy - margin);
+          const float region_w = static_cast<float>(gw + 2 * margin), region_h = static_cast<float>(gh + 2 * margin);
+          glass->crop->SetInput(0, glass->desktop_bitmap);
+          glass->crop->SetValue(D2D1_CROP_PROP_RECT, D2D1::Vector4F(left, top, left + region_w, top + region_h));
+          glass->translate->SetValue(D2D1_2DAFFINETRANSFORM_PROP_TRANSFORM_MATRIX, D2D1::Matrix3x2F::Translation(-left, -top));
+          glass->blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma_px);
+          glass->saturation->SetValue(static_cast<UINT32>(0) /* D2D1_SATURATION_PROP_SATURATION */, liquid_glass::clampf(saturation, 0.0f, 2.0f));
+          const float ratios[3] = {maps.ratio_red, 1.0f, maps.ratio_blue};
+          const float gain = liquid_glass::clampf(brightness, 0.0f, 2.0f);
+          for (int c = 0; c < 3; ++c) {
+            glass->displace[c]->SetInput(1, maps.displacement);
+            glass->displace[c]->SetValue(D2D1_DISPLACEMENTMAP_PROP_SCALE, 2.0f * maps.max_offset * strength * ratios[c]);
+            // Keep one colour channel (with the brightness gain) and full alpha per pass.
+            D2D1_MATRIX_5X4_F m = {};
+            m.m[c][c] = gain;
+            m.m[3][3] = 1.0f;
+            glass->channel[c]->SetValue(D2D1_COLORMATRIX_PROP_COLOR_MATRIX, m);
+          }
+          ID2D1Geometry *shape = nullptr;
+          const D2D1_RECT_F bounds = D2D1::RectF(static_cast<float>(gx), static_cast<float>(gy), static_cast<float>(gx + gw), static_cast<float>(gy + gh));
+          result = create_squircle_geometry(renderer->d2d_factory, bounds, radius_px, &shape);
+          if (SUCCEEDED(result)) {
+            renderer->d2d_context->SetTransform(D2D1::Matrix3x2F::Identity());
+            D2D1_LAYER_PARAMETERS1 layer = {};
+            layer.contentBounds = bounds;
+            layer.geometricMask = shape;
+            layer.maskAntialiasMode = D2D1_ANTIALIAS_MODE_PER_PRIMITIVE;
+            layer.maskTransform = D2D1::Matrix3x2F::Identity();
+            layer.opacity = 1.0f;
+            renderer->d2d_context->PushLayer(&layer, nullptr);
+            const D2D1_POINT_2F origin = D2D1::Point2F(static_cast<float>(gx - margin), static_cast<float>(gy - margin));
+            renderer->d2d_context->DrawImage(glass->composite, &origin, nullptr, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_COMPOSITE_MODE_SOURCE_OVER);
+            if (tint_alpha != 0) {
+              renderer->brush->SetColor(make_color(tint_red, tint_green, tint_blue, tint_alpha));
+              renderer->d2d_context->FillRectangle(bounds, renderer->brush);
+            }
+            const D2D1_RECT_F light_rect = D2D1::RectF(origin.x, origin.y, origin.x + region_w, origin.y + region_h);
+            renderer->d2d_context->DrawBitmap(maps.lighting, &light_rect, 1.0f, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, nullptr);
+            renderer->d2d_context->PopLayer();
+            renderer->d2d_context->SetTransform(transform);
+            shape->Release();
+            drawn = true;
+          }
+        }
+      }
+      if (FAILED(result) && (renderer->test_offscreen || FAILED(renderer->device->GetDeviceRemovedReason()))) return result;
+    }
+  }
+  if (!drawn && tint_alpha != 0) {
+    // Without a live backdrop the authored glass tint is too thin to read on, so firm it up.
+    const int32_t result = wox_renderer_fill_rounded_rect(renderer, x, y, width, height, radius, tint_red, tint_green, tint_blue, std::max<uint8_t>(tint_alpha, 224));
+    if (FAILED(result)) return result;
+  }
+  if (edge_alpha != 0) {
+    return wox_renderer_stroke_rounded_rect(renderer, x, y, width, height, radius, 1.0f, edge_red, edge_green, edge_blue, edge_alpha);
+  }
+  return S_OK;
+}
+
+// wox_renderer_liquid_glass_poll runs on the window thread's timer. It folds desktop changes
+// into the GPU copy and reports the client rect (physical px) the glass must repaint, if any.
+extern "C" int32_t wox_renderer_liquid_glass_poll(WoxRenderer *renderer, int32_t *x, int32_t *y, int32_t *width, int32_t *height) {
+  *x = *y = *width = *height = 0;
+  if (renderer == nullptr || renderer->glass == nullptr || renderer->glass->duplication == nullptr) return 0;
+  LiquidGlass *glass = renderer->glass;
+  DXGI_OUTDUPL_FRAME_INFO info = {};
+  IDXGIResource *resource = nullptr;
+  HRESULT result = glass->duplication->AcquireNextFrame(0, &info, &resource);
+  if (result == DXGI_ERROR_WAIT_TIMEOUT) return 0;
+  if (FAILED(result)) {
+    // Access lost (mode change, secure desktop): reopen on the next draw and repaint everything.
+    liquid_glass::release_backdrop(renderer, glass);
+    *width = renderer->width;
+    *height = renderer->height;
+    return 1;
+  }
+  RECT changed = {};
+  bool any = false;
+  if (info.LastPresentTime.QuadPart != 0 && info.TotalMetadataBufferSize > 0) {
+    std::vector<uint8_t> metadata(info.TotalMetadataBufferSize);
+    UINT move_bytes = 0, dirty_bytes = 0;
+    auto *moves = reinterpret_cast<DXGI_OUTDUPL_MOVE_RECT *>(metadata.data());
+    if (SUCCEEDED(glass->duplication->GetFrameMoveRects(static_cast<UINT>(metadata.size()), moves, &move_bytes))) {
+      auto *dirty = reinterpret_cast<RECT *>(metadata.data() + move_bytes);
+      if (SUCCEEDED(glass->duplication->GetFrameDirtyRects(static_cast<UINT>(metadata.size() - move_bytes), dirty, &dirty_bytes))) {
+        ID3D11Texture2D *frame = nullptr;
+        ID3D11DeviceContext *context = nullptr;
+        renderer->device->GetImmediateContext(&context);
+        if (SUCCEEDED(resource->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void **>(&frame)))) {
+          const auto apply = [&](const RECT &rect) {
+            if (rect.right <= rect.left || rect.bottom <= rect.top) return;
+            const D3D11_BOX box = {static_cast<UINT>(rect.left), static_cast<UINT>(rect.top), 0, static_cast<UINT>(rect.right), static_cast<UINT>(rect.bottom), 1};
+            context->CopySubresourceRegion(glass->desktop_copy, 0, rect.left, rect.top, 0, frame, 0, &box);
+            RECT overlap = {};
+            if (IntersectRect(&overlap, &rect, &glass->watched)) {
+              if (any) UnionRect(&changed, &changed, &overlap);
+              else changed = overlap;
+              any = true;
+            }
+          };
+          // The frame already contains moved content at its destination, so copying each move's
+          // destination and every dirty rect brings the copy fully up to date.
+          for (UINT i = 0; i < move_bytes / sizeof(DXGI_OUTDUPL_MOVE_RECT); ++i) apply(moves[i].DestinationRect);
+          for (UINT i = 0; i < dirty_bytes / sizeof(RECT); ++i) apply(dirty[i]);
+        }
+        release_com(&frame);
+        release_com(&context);
+      }
+    }
+  }
+  release_com(&resource);
+  glass->duplication->ReleaseFrame();
+  if (!any) return 0;
+  // Refraction pulls samples from up to the margin away, so widen the repaint by that much.
+  const int32_t margin = glass->maps.margin;
+  *x = changed.left - glass->client_origin.x - margin;
+  *y = changed.top - glass->client_origin.y - margin;
+  *width = (changed.right - changed.left) + 2 * margin;
+  *height = (changed.bottom - changed.top) + 2 * margin;
+  return 1;
+}
+
+// wox_renderer_liquid_glass_suspend stops polling and frees the desktop copy while hidden; the
+// next draw reopens duplication and starts from a fresh full frame.
+extern "C" void wox_renderer_liquid_glass_suspend(WoxRenderer *renderer) {
+  if (renderer != nullptr && renderer->glass != nullptr) liquid_glass::release_backdrop(renderer, renderer->glass);
+}
+
+// Test hook: render the glass over a supplied backdrop instead of the live desktop.
+extern "C" int32_t wox_renderer_test_liquid_glass_backdrop(WoxRenderer *renderer, const uint8_t *bgra, uint32_t width, uint32_t height, int32_t client_x, int32_t client_y) {
+  if (renderer == nullptr || renderer->d2d_context == nullptr || bgra == nullptr) return E_INVALIDARG;
+  if (renderer->glass == nullptr) renderer->glass = new (std::nothrow) LiquidGlass();
+  if (renderer->glass == nullptr) return E_OUTOFMEMORY;
+  LiquidGlass *glass = renderer->glass;
+  release_com(&glass->desktop_bitmap);
+  const D2D1_BITMAP_PROPERTIES1 props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
+  const HRESULT result = renderer->d2d_context->CreateBitmap(D2D1::SizeU(width, height), bgra, width * 4, &props, &glass->desktop_bitmap);
+  glass->test_mode = true;
+  glass->test_client_origin = {client_x, client_y};
+  glass->has_frame = SUCCEEDED(result);
+  return result;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Visibility animation (launcher show/hide).
 //
 // Every property runs as a DirectComposition animation, so DWM evaluates the motion on its own
@@ -2725,6 +3301,71 @@ extern "C" int32_t wox_renderer_test_edge_fade(uint8_t *pixels, int32_t size, fl
 
 extern "C" int32_t wox_renderer_test_floating_material(uint8_t *pixels, int32_t size, float scale) {
   return test_warp_bitmap(pixels, size, scale, 0, 0, true, -1);
+}
+
+// Offscreen WARP render of the liquid glass over a supplied backdrop. The target is width x
+// height physical pixels at `scale`; the glass rect is logical and sits at (backdrop_x,
+// backdrop_y) inside the backdrop, which is also cleared into the target behind it.
+extern "C" int32_t wox_renderer_test_liquid_glass(const uint8_t *backdrop, int32_t backdrop_width, int32_t backdrop_height, int32_t backdrop_x, int32_t backdrop_y, uint8_t *pixels, int32_t width, int32_t height, float scale, float x, float y, float glass_width, float glass_height, float radius, float strength, float frost_sigma, uint8_t tint_alpha) {
+  WoxRenderer renderer;
+  IDXGIDevice *dxgi = nullptr;
+  ID2D1Bitmap1 *target = nullptr, *readback = nullptr, *underlay = nullptr;
+  HRESULT result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &renderer.device, nullptr, nullptr);
+  if (SUCCEEDED(result)) result = renderer.device->QueryInterface(IID_IDXGIDevice, reinterpret_cast<void **>(&dxgi));
+  if (SUCCEEDED(result)) result = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory1), reinterpret_cast<void **>(&renderer.d2d_factory));
+  if (SUCCEEDED(result)) result = renderer.d2d_factory->CreateDevice(dxgi, &renderer.d2d_device);
+  if (SUCCEEDED(result)) result = renderer.d2d_device->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &renderer.d2d_context);
+  D2D1_BITMAP_PROPERTIES1 properties = {};
+  properties.pixelFormat = D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED);
+  properties.dpiX = properties.dpiY = 96;
+  properties.bitmapOptions = D2D1_BITMAP_OPTIONS_TARGET;
+  if (SUCCEEDED(result)) result = renderer.d2d_context->CreateBitmap(D2D1::SizeU(width, height), nullptr, 0, &properties, &target);
+  if (SUCCEEDED(result)) {
+    renderer.d2d_context->SetTarget(target);
+    renderer.d2d_context->SetDpi(96, 96);
+    result = renderer.d2d_context->CreateSolidColorBrush(D2D1::ColorF(1, 1, 1, 1), &renderer.brush);
+  }
+  if (SUCCEEDED(result)) result = wox_renderer_test_liquid_glass_backdrop(&renderer, backdrop, backdrop_width, backdrop_height, backdrop_x, backdrop_y);
+  if (SUCCEEDED(result)) {
+    D2D1_BITMAP_PROPERTIES1 plain = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE));
+    result = renderer.d2d_context->CreateBitmap(D2D1::SizeU(backdrop_width, backdrop_height), backdrop, backdrop_width * 4, &plain, &underlay);
+  }
+  if (SUCCEEDED(result)) {
+    renderer.frame_open = true;
+    renderer.uses_warp = true;
+    renderer.test_offscreen = true;
+    renderer.scale = scale;
+    renderer.target_bitmap = target;
+    renderer.d2d_context->BeginDraw();
+    // Show the desktop around the window, so the output reads like a screenshot.
+    const D2D1_POINT_2F offset = D2D1::Point2F(static_cast<float>(-backdrop_x), static_cast<float>(-backdrop_y));
+    renderer.d2d_context->DrawImage(underlay, &offset);
+    renderer.d2d_context->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale));
+    result = wox_renderer_liquid_glass(&renderer, x, y, glass_width, glass_height, radius, strength, frost_sigma, 1.0f, 1.4f, 18, 18, 22, tint_alpha, 255, 255, 255, 40);
+    const HRESULT draw_result = renderer.d2d_context->EndDraw();
+    if (SUCCEEDED(result)) result = draw_result;
+    renderer.frame_open = false;
+  }
+  properties.bitmapOptions = D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW;
+  if (SUCCEEDED(result)) result = renderer.d2d_context->CreateBitmap(D2D1::SizeU(width, height), nullptr, 0, &properties, &readback);
+  if (SUCCEEDED(result)) result = readback->CopyFromBitmap(nullptr, target, nullptr);
+  D2D1_MAPPED_RECT mapped = {};
+  if (SUCCEEDED(result)) result = readback->Map(D2D1_MAP_OPTIONS_READ, &mapped);
+  if (SUCCEEDED(result)) {
+    for (int row = 0; row < height; row++) memcpy(pixels + row * width * 4, mapped.bits + row * mapped.pitch, width * 4);
+    readback->Unmap();
+  }
+  destroy_liquid_glass(&renderer);
+  release_com(&underlay);
+  release_com(&readback);
+  release_com(&target);
+  release_com(&renderer.brush);
+  release_com(&renderer.d2d_context);
+  release_com(&renderer.d2d_device);
+  release_com(&renderer.d2d_factory);
+  release_com(&dxgi);
+  release_com(&renderer.device);
+  return result;
 }
 
 // Offscreen WARP exercises production group composition without opening a window.

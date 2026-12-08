@@ -198,10 +198,13 @@ type ThemeSchemaV2 struct {
 	ToolbarBlurSigma       *float64 `json:",omitempty"`
 	ToolbarBlurBrightness  *float64 `json:",omitempty"`
 	ToolbarBlurSaturation  *float64 `json:",omitempty"`
-	ToolbarBorderColor     *string  `json:",omitempty"`
-	ToolbarBorderWidth     *int     `json:",omitempty"`
-	ToolbarPaddingLeft     *int     `json:",omitempty"`
-	ToolbarPaddingRight    *int     `json:",omitempty"`
+	// AppLiquidGlass makes the launcher background refracting glass over the live desktop at
+	// this strength (0 disables it). Windows only; elsewhere the background tint is painted.
+	AppLiquidGlass      *float64 `json:",omitempty"`
+	ToolbarBorderColor  *string  `json:",omitempty"`
+	ToolbarBorderWidth  *int     `json:",omitempty"`
+	ToolbarPaddingLeft  *int     `json:",omitempty"`
+	ToolbarPaddingRight *int     `json:",omitempty"`
 
 	Windows *ThemePlatformOverride `json:"windows,omitempty"`
 	MacOS   *ThemePlatformOverride `json:"macos,omitempty"`
@@ -723,6 +726,8 @@ func ThemeMaterialFieldLimit(key string) (float64, bool) {
 		return 64, true
 	case "ToolbarBlurBrightness", "ToolbarBlurSaturation":
 		return 2, true
+	case "AppLiquidGlass":
+		return 3, true
 	default:
 		return 0, false
 	}

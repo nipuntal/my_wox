@@ -76,6 +76,11 @@ func TestBuiltinThemesUseV2(t *testing.T) {
 			expected.PreviewBorderRadius = &preview
 			expected.AppBorderRadius = &window
 			expected.AppWindowChrome = true
+			if name == "glass" {
+				// Wox Glass refracts the live desktop, so its tint is lighter to let the glass show.
+				strength := 1.8
+				expected.AppLiquidGlass = &strength
+			}
 			left, right := reflect.ValueOf(expected), reflect.ValueOf(fromCoreTheme(after))
 			for i := 0; i < left.NumField(); i++ {
 				field := left.Type().Field(i).Name
@@ -125,6 +130,9 @@ func TestBuiltinThemesUseV2(t *testing.T) {
 					// backgrounds were raised to ~92% opacity to stay legible.
 					if ok && (field == "AppBackgroundColor" || (field == "BaseBackgroundColor" && target[1] == "win10")) && want.A < 0xEB {
 						want.A = 0xEB
+					}
+					if name == "glass" && field == "AppBackgroundColor" {
+						want, ok = decodeThemeColor("#12121659")
 					}
 					got, valid := decodeThemeColor(right.Field(i).String())
 					if !ok || !valid || want != got {

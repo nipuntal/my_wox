@@ -1450,6 +1450,12 @@ func windowProcedure(hwnd win.HWND, message uint32, wParam, lParam uintptr) uint
 		}
 		win.InvalidateRect(hwnd, nil, false)
 		return 0
+	case win.WM_TIMER:
+		if wParam == liquidGlassTimerID {
+			window.pollLiquidGlass()
+			return 0
+		}
+		return win.DefWindowProc(hwnd, message, wParam, lParam)
 	case win.WM_PAINT:
 		updateRect, hasUpdate := windowsUpdateRect(hwnd)
 		var paint win.PAINTSTRUCT
@@ -2664,9 +2670,24 @@ func (w *platformWindow) finishVisibilityAnimation(generation uint64) {
 	}
 }
 
+// liquidGlassTimerID is the native polling timer started by the liquid glass renderer
+// (kTimerId in renderer_windows.cpp).
+const liquidGlassTimerID = 0x574C47
+
+// pollLiquidGlass repaints only the part of the glass whose backdrop changed.
+func (w *platformWindow) pollLiquidGlass() {
+	if w.renderer == nil {
+		return
+	}
+	if rect, changed := w.renderer.liquidGlassPoll(); changed {
+		win.InvalidateRect(w.hwnd, &rect, false)
+	}
+}
+
 // finishHide removes the HWND from the screen and schedules hidden-window resource cleanup.
 func (w *platformWindow) finishHide() {
 	win.ShowWindow(w.hwnd, win.SW_HIDE)
+	w.renderer.liquidGlassSuspend()
 	if w.options.AnimateVisibility && w.renderer != nil {
 		_ = w.renderer.visibilitySettle()
 	}

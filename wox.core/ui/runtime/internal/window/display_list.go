@@ -415,8 +415,10 @@ func (d *DisplayList) FloatingMaterial(rect Rect, radius float32, tint, edge Col
 		if d.shouldRecord(rect) {
 			d.appendCommand(displayCommand{kind: displayCommandFloatingMaterial, rect: rect, radius: max(float32(0), radius), color: tint, edge: edge, material: material})
 		}
-		d.floatingMaterials = append(d.floatingMaterials, d.paintTransform().Bounds(rect))
-		d.materialMargin = max(d.materialMargin, 3*material.Sigma)
+		if material.LiquidGlass == 0 {
+			d.floatingMaterials = append(d.floatingMaterials, d.paintTransform().Bounds(rect))
+			d.materialMargin = max(d.materialMargin, 3*material.Sigma)
+		}
 		return
 	}
 }
