@@ -8,11 +8,11 @@
 <a href="https://github.com/Wox-launcher/Wox/releases"><img src="https://img.shields.io/github/downloads/Wox-launcher/Wox/total.svg" alt="Downloads"></a>
 </p>
 
-<p align="center"><strong>Latest: v2.5.1 · Dec 2026</strong> · Windows, macOS, and Linux.</p>
+<p align="center"><strong>Latest: v2.5.1 · Dec 2026</strong> · Windows only.</p>
 
 ![Confetti](./screenshots/confetti.png)
 
-Wox is a **fully native**, open-source launcher for Windows, macOS, and Linux — with GPU rendering on every platform. It is an open-source Raycast / Alfred alternative. Everyday use typically stays around **~150 MB of memory**, so it can live in the background without feeling like another heavy desktop app.
+Wox is a **fully native**, open-source launcher for Windows, with GPU rendering. This fork is built for Windows only. It is an open-source Raycast / Alfred alternative. Everyday use typically stays around **~150 MB of memory**, so it can live in the background without feeling like another heavy desktop app.
 
 Local search, keyboard-first actions, and an extensible plugin system stay in one focused input.
 
@@ -24,7 +24,7 @@ https://github.com/user-attachments/assets/15ad1370-bbc0-4f96-8729-56fcc769c41c
 
 | Feature | Description |
 | --- | --- |
-| **Fully native** | Full native GPU rendering on macOS, Linux, and Windows — not Electron, not a browser shell. |
+| **Fully native** | Full native GPU rendering on Windows — not Electron, not a browser shell. |
 | **150 MB memory** | Built to stay light while idle and during everyday queries, so the launcher can stay resident without taxing the machine. |
 | **Keyboard-first** | Open apps, find files, run actions, and finish the next step without leaving the input. |
 | **Plugin-driven** | Start with built-ins, then extend with Node.js, Python, or script plugins from the store. |
@@ -39,30 +39,16 @@ https://github.com/user-attachments/assets/15ad1370-bbc0-4f96-8729-56fcc769c41c
 irm https://raw.githubusercontent.com/Wox-launcher/Wox/master/scripts/install/windows.ps1 | iex
 ```
 
-**macOS**
-
-```bash
-curl -q -fsSL --proto-redir '=https' https://raw.githubusercontent.com/Wox-launcher/Wox/master/scripts/install/macos.sh | bash
-```
-
-**Linux x64**
-
-```bash
-curl -q -fsSL --proto-redir '=https' https://raw.githubusercontent.com/Wox-launcher/Wox/master/scripts/install/linux.sh | bash
-```
-
 See the [installation guide](https://www.woxlauncher.com/guide/installation.html#install-script) for requirements and uninstall steps. [View the scripts on GitHub](scripts/install).
 
 ### Package managers and downloads
 
 | Platform | Method | Command or instructions |
 | --- | --- | --- |
-| MacOS | Homebrew | `brew install --cask wox` |
 | Windows | Winget | `winget install -e --id Wox.Wox` |
 | Windows | Scoop | `scoop install extras/wox` |
 | Windows | Chocolatey | `choco install wox` |
-| Arch Linux | AUR | `yay -S wox-bin` |
-| All | Manual | Download the latest stable package from [Releases](https://github.com/Wox-launcher/Wox/releases) and run it directly |
+| Windows | Manual | Download the latest stable package from [Releases](https://github.com/Wox-launcher/Wox/releases) and run it directly |
 
 ## Documentation
 

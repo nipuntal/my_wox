@@ -198,15 +198,9 @@ func TestBuildUpdateInfoStablePrereleaseClearsLocalizedReleaseNotes(t *testing.T
 
 func testVersionManifest(version string) VersionManifest {
 	return VersionManifest{
-		Version:             version,
-		MacArm64DownloadUrl: "https://example.com/wox-mac-arm64.dmg",
-		MacArm64Checksum:    "mac-arm64-md5",
-		MacAmd64DownloadUrl: "https://example.com/wox-mac-amd64.dmg",
-		MacAmd64Checksum:    "mac-amd64-md5",
-		WindowsDownloadUrl:  "https://example.com/wox-windows-amd64.exe",
-		WindowsChecksum:     "windows-md5",
-		LinuxDownloadUrl:    "https://example.com/wox-linux-amd64",
-		LinuxChecksum:       "linux-md5",
-		ReleaseNotes:        "release notes",
+		Version:            version,
+		WindowsDownloadUrl: "https://example.com/wox-windows-amd64.exe",
+		WindowsChecksum:    "windows-md5",
+		ReleaseNotes:       "release notes",
 	}
 }

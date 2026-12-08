@@ -33,23 +33,14 @@ const (
 
 var currentUpdateInfo = UpdateInfo{Status: UpdateStatusNone} // global variable to store update info
 
-const stableVersionManifestUrl = "https://raw.githubusercontent.com/Wox-launcher/Wox/master/updater.json"
-const betaVersionManifestUrl = "https://raw.githubusercontent.com/Wox-launcher/Wox/master/updater.beta.json"
+const stableVersionManifestUrl = "https://raw.githubusercontent.com/nipuntal/my_wox/master/updater.json"
+const betaVersionManifestUrl = "https://raw.githubusercontent.com/nipuntal/my_wox/master/updater.beta.json"
 
 type VersionManifest struct {
 	Version string
 
-	MacArm64DownloadUrl string
-	MacArm64Checksum    string
-
-	MacAmd64DownloadUrl string
-	MacAmd64Checksum    string
-
 	WindowsDownloadUrl string
 	WindowsChecksum    string
-
-	LinuxDownloadUrl string
-	LinuxChecksum    string
 
 	ReleaseNotes string // newline separated with \n
 	// ReleaseNotesByLang holds optional "ReleaseNotes.{lang}" values such as ReleaseNotes.zh_CN.
@@ -72,16 +63,10 @@ type UpdateInfo struct {
 }
 
 type versionManifestJSON struct {
-	Version             string
-	MacArm64DownloadUrl string
-	MacArm64Checksum    string
-	MacAmd64DownloadUrl string
-	MacAmd64Checksum    string
-	WindowsDownloadUrl  string
-	WindowsChecksum     string
-	LinuxDownloadUrl    string
-	LinuxChecksum       string
-	ReleaseNotes        string
+	Version            string
+	WindowsDownloadUrl string
+	WindowsChecksum    string
+	ReleaseNotes       string
 }
 
 const releaseNotesLangPrefix = "ReleaseNotes."
@@ -93,17 +78,11 @@ func (m *VersionManifest) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*m = VersionManifest{
-		Version:             fields.Version,
-		MacArm64DownloadUrl: fields.MacArm64DownloadUrl,
-		MacArm64Checksum:    fields.MacArm64Checksum,
-		MacAmd64DownloadUrl: fields.MacAmd64DownloadUrl,
-		MacAmd64Checksum:    fields.MacAmd64Checksum,
-		WindowsDownloadUrl:  fields.WindowsDownloadUrl,
-		WindowsChecksum:     fields.WindowsChecksum,
-		LinuxDownloadUrl:    fields.LinuxDownloadUrl,
-		LinuxChecksum:       fields.LinuxChecksum,
-		ReleaseNotes:        fields.ReleaseNotes,
-		ReleaseNotesByLang:  parseLocalizedReleaseNotes(data),
+		Version:            fields.Version,
+		WindowsDownloadUrl: fields.WindowsDownloadUrl,
+		WindowsChecksum:    fields.WindowsChecksum,
+		ReleaseNotes:       fields.ReleaseNotes,
+		ReleaseNotesByLang: parseLocalizedReleaseNotes(data),
 	}
 	return nil
 }
@@ -111,16 +90,10 @@ func (m *VersionManifest) UnmarshalJSON(data []byte) error {
 // MarshalJSON writes the standard manifest fields plus optional ReleaseNotes.{lang} keys.
 func (m VersionManifest) MarshalJSON() ([]byte, error) {
 	payload, err := json.Marshal(versionManifestJSON{
-		Version:             m.Version,
-		MacArm64DownloadUrl: m.MacArm64DownloadUrl,
-		MacArm64Checksum:    m.MacArm64Checksum,
-		MacAmd64DownloadUrl: m.MacAmd64DownloadUrl,
-		MacAmd64Checksum:    m.MacAmd64Checksum,
-		WindowsDownloadUrl:  m.WindowsDownloadUrl,
-		WindowsChecksum:     m.WindowsChecksum,
-		LinuxDownloadUrl:    m.LinuxDownloadUrl,
-		LinuxChecksum:       m.LinuxChecksum,
-		ReleaseNotes:        m.ReleaseNotes,
+		Version:            m.Version,
+		WindowsDownloadUrl: m.WindowsDownloadUrl,
+		WindowsChecksum:    m.WindowsChecksum,
+		ReleaseNotes:       m.ReleaseNotes,
 	})
 	if err != nil || len(m.ReleaseNotesByLang) == 0 {
 		return payload, err
@@ -211,9 +184,6 @@ var applyUpdaterInstance applyUpdater
 
 // CleanupStaleBackup removes a backup left by a previous Windows update.
 func CleanupStaleBackup(ctx context.Context) {
-	if !util.IsWindows() {
-		return
-	}
 	executablePath, err := os.Executable()
 	if err != nil {
 		util.GetLogger().Warn(ctx, fmt.Sprintf("failed to resolve executable while cleaning update backup: %s", diagnostic.ErrorKind(err)))
@@ -402,23 +372,8 @@ func buildUpdateInfoFromManifest(ctx context.Context, currentVersion string, rel
 
 	var downloadUrl string
 	var checksum string
-	if util.IsMacOS() {
-		if util.IsArm64() {
-			downloadUrl = latestVersion.MacArm64DownloadUrl
-			checksum = latestVersion.MacArm64Checksum
-		} else {
-			downloadUrl = latestVersion.MacAmd64DownloadUrl
-			checksum = latestVersion.MacAmd64Checksum
-		}
-	}
-	if util.IsWindows() {
-		downloadUrl = latestVersion.WindowsDownloadUrl
-		checksum = latestVersion.WindowsChecksum
-	}
-	if util.IsLinux() {
-		downloadUrl = latestVersion.LinuxDownloadUrl
-		checksum = latestVersion.LinuxChecksum
-	}
+	downloadUrl = latestVersion.WindowsDownloadUrl
+	checksum = latestVersion.WindowsChecksum
 	if downloadUrl == "" {
 		util.GetLogger().Error(ctx, "no download url found")
 		return UpdateInfo{
@@ -513,9 +468,6 @@ func GetUpdateInfo() UpdateInfo {
 // ManagedUpdateCommand returns the package-manager command when Wox cannot
 // apply its own updates.
 func ManagedUpdateCommand() string {
-	if util.IsHomebrewAppImage() {
-		return "brew upgrade --cask wox"
-	}
 	return ""
 }
 
@@ -532,11 +484,7 @@ func downloadUpdate(ctx context.Context, callback UpdateInfoCallback) {
 
 	// Check if the same version has already been downloaded
 	fileName := fmt.Sprintf("wox-%s", currentUpdateInfo.LatestVersion)
-	if util.IsWindows() {
-		fileName += ".exe"
-	} else if util.IsMacOS() {
-		fileName += ".dmg"
-	}
+	fileName += ".exe"
 	downloadPath := filepath.Join(util.GetLocation().GetUpdatesDirectory(), fileName)
 
 	// If file already exists, verify checksum
