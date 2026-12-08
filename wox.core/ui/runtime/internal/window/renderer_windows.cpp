@@ -2402,17 +2402,17 @@ extern "C" int32_t wox_renderer_set_corner_radius(WoxRenderer *renderer, float p
 
 namespace visibility {
 
-constexpr double kEnterDuration = 0.55;    // spring settle time; opacity and blur finish earlier
-constexpr double kEnterFade = 0.20;
-constexpr double kEnterUnblur = 0.42;
-constexpr double kExitDuration = 0.17;
+constexpr double kEnterDuration = 0.45;    // spring settle time; opacity and blur finish earlier
+constexpr double kEnterFade = 0.17;
+constexpr double kEnterUnblur = 0.30;
+constexpr double kExitDuration = 0.15;
 constexpr float kEnterScale = 0.92f;       // spring start
 constexpr float kExitScale = 0.95f;
-constexpr float kEnterBlur = 36.0f;        // logical px of Gaussian standard deviation
-constexpr float kExitBlur = 28.0f;
-// Underdamped spring: damping 0.45 overshoots ~1.6% (about 9px on a 560px launcher) and settles
-// inside kEnterDuration, which reads as a lively bounce rather than a wobble.
-constexpr double kSpringDamping = 0.45;
+constexpr float kEnterBlur = 14.0f;        // logical px of Gaussian standard deviation
+constexpr float kExitBlur = 10.0f;
+// Underdamped spring: damping 0.55 overshoots ~1% (about 6px on a 560px launcher) and settles
+// well inside kEnterDuration, which reads as a soft bounce rather than a wobble.
+constexpr double kSpringDamping = 0.55;
 constexpr double kSpringFrequency = 22.0;  // rad/s
 
 inline double clamp01(double value) { return value < 0.0 ? 0.0 : (value > 1.0 ? 1.0 : value); }
@@ -2423,10 +2423,8 @@ inline double enter_opacity(double t) {
 }
 
 inline double enter_blur(double t, double blur_scale) {
-  // Ease-out cubic over a longer window than the fade, so the blur is still clearly visible
-  // while the launcher becomes opaque instead of resolving while it is transparent.
   const double u = 1.0 - clamp01(t / kEnterUnblur);
-  return kEnterBlur * blur_scale * u * u * u;
+  return kEnterBlur * blur_scale * u * u * u * u;  // ease-out quart toward a sharp frame
 }
 
 inline double enter_scale(double t) {
@@ -2444,9 +2442,8 @@ inline double exit_opacity(double t) {
 }
 
 inline double exit_blur(double t, double blur_scale) {
-  // Ease-out: the blur rises early, while the fading launcher is still mostly opaque.
-  const double u = 1.0 - clamp01(t / kExitDuration);
-  return kExitBlur * blur_scale * (1.0 - u * u);
+  const double u = clamp01(t / kExitDuration);
+  return kExitBlur * blur_scale * u * u;
 }
 
 inline double exit_scale(double t) {

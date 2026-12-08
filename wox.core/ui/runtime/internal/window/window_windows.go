@@ -2551,8 +2551,8 @@ type visibilityAnimationState struct {
 // These mirror the native curve constants (renderer_windows.cpp, namespace visibility) so an
 // interrupted exit can resume the entry from the matching opacity.
 const (
-	visibilityEnterFade    = 200 * time.Millisecond
-	visibilityExitDuration = 170 * time.Millisecond
+	visibilityEnterFade    = 170 * time.Millisecond
+	visibilityExitDuration = 150 * time.Millisecond
 	// visibilityFinishSlack lets DWM present the final animation frame before settling or hiding.
 	visibilityFinishSlack = 16 * time.Millisecond
 )
