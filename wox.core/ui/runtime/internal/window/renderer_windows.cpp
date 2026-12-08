@@ -2404,12 +2404,13 @@ namespace visibility {
 
 constexpr double kEnterDuration = 0.45;    // spring settle time; opacity and blur finish earlier
 constexpr double kEnterFade = 0.17;
-constexpr double kEnterUnblur = 0.30;
 constexpr double kExitDuration = 0.15;
 constexpr float kEnterScale = 0.92f;       // spring start
 constexpr float kExitScale = 0.95f;
-constexpr float kEnterBlur = 14.0f;        // logical px of Gaussian standard deviation
-constexpr float kExitBlur = 10.0f;
+// Peak defocus, in logical px of Gaussian standard deviation. Kept small: the window cannot draw
+// past its own bounds, so a wide blur would be clipped into a visible smeared box.
+constexpr float kEnterBlur = 12.0f;
+constexpr float kExitBlur = 8.0f;
 // Underdamped spring: damping 0.55 overshoots ~1% (about 6px on a 560px launcher) and settles
 // well inside kEnterDuration, which reads as a soft bounce rather than a wobble.
 constexpr double kSpringDamping = 0.55;
@@ -2422,9 +2423,13 @@ inline double enter_opacity(double t) {
   return 1.0 - u * u * u;  // ease-out cubic
 }
 
+inline double enter_scale(double t);
+
+// The blur behaves like a focus pull tied to the spring: defocus is proportional to how far the
+// launcher is from its resting size, so it sharpens as it arrives, softens slightly again on the
+// overshoot, and settles in focus together with the bounce.
 inline double enter_blur(double t, double blur_scale) {
-  const double u = 1.0 - clamp01(t / kEnterUnblur);
-  return kEnterBlur * blur_scale * u * u * u * u;  // ease-out quart toward a sharp frame
+  return kEnterBlur * blur_scale * std::fabs(1.0 - enter_scale(t)) / (1.0 - kEnterScale);
 }
 
 inline double enter_scale(double t) {
@@ -2441,14 +2446,14 @@ inline double exit_opacity(double t) {
   return 1.0 - u * u;  // ease-in: hold briefly, then fall away
 }
 
-inline double exit_blur(double t, double blur_scale) {
-  const double u = clamp01(t / kExitDuration);
-  return kExitBlur * blur_scale * u * u;
-}
-
 inline double exit_scale(double t) {
   const double u = clamp01(t / kExitDuration);
   return 1.0 - (1.0 - kExitScale) * u * u;
+}
+
+// Exit defocus follows the shrink the same way, so the launcher drifts out of focus as it recedes.
+inline double exit_blur(double t, double blur_scale) {
+  return kExitBlur * blur_scale * (1.0 - exit_scale(t)) / (1.0 - kExitScale);
 }
 
 // build_animation fits f on [start, end] (seconds) with cubic Hermite segments. The animation
@@ -2543,7 +2548,7 @@ extern "C" int32_t wox_renderer_visibility_animate(WoxRenderer *renderer, int32_
     result = visibility::build_animation(device, visibility::enter_opacity, std::min(start, visibility::kEnterFade), visibility::kEnterFade, 4, &opacity);
     if (SUCCEEDED(result)) result = visibility::build_animation(device, visibility::enter_scale, start, end, 14, &scale);
     if (SUCCEEDED(result) && renderer->visibility_blur != nullptr) {
-      result = visibility::build_animation(device, [scale_blur](double t) { return visibility::enter_blur(t, scale_blur); }, std::min(start, visibility::kEnterUnblur), visibility::kEnterUnblur, 6, &blur);
+      result = visibility::build_animation(device, [scale_blur](double t) { return visibility::enter_blur(t, scale_blur); }, start, end, 14, &blur);
     }
     end -= start;
   } else {
