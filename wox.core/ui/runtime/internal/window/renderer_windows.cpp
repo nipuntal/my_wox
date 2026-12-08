@@ -1317,10 +1317,13 @@ static HRESULT create_squircle_geometry(ID2D1Factory *factory, const D2D1_RECT_F
   *out = nullptr;
   const float width = rect.right - rect.left;
   const float height = rect.bottom - rect.top;
-  if (width <= 0.0f || height <= 0.0f) return E_INVALIDARG;
-  if (radius <= 0.0f) {
+  if (width <= 0.0f || height <= 0.0f || radius <= 0.0f) {
+    // Degenerate rects occur while layouts pass through tiny sizes (a border inset on a 2px box,
+    // a collapsing panel). Like Direct2D's own rounded rectangles they must not fail the frame:
+    // a plain rectangle geometry fills nothing and strokes as a hairline.
+    const D2D1_RECT_F normalized = {std::min(rect.left, rect.right), std::min(rect.top, rect.bottom), std::max(rect.left, rect.right), std::max(rect.top, rect.bottom)};
     ID2D1RectangleGeometry *plain = nullptr;
-    const HRESULT result = factory->CreateRectangleGeometry(rect, &plain);
+    const HRESULT result = factory->CreateRectangleGeometry(normalized, &plain);
     *out = plain;
     return result;
   }
@@ -2878,7 +2881,7 @@ static void destroy_liquid_glass(WoxRenderer *renderer) {
 // back to an opaque-enough tint when the backdrop is unavailable.
 extern "C" int32_t wox_renderer_liquid_glass(WoxRenderer *renderer, float x, float y, float width, float height, float radius, float strength, float frost_sigma, float brightness, float saturation, uint8_t tint_red, uint8_t tint_green, uint8_t tint_blue, uint8_t tint_alpha, uint8_t edge_red, uint8_t edge_green, uint8_t edge_blue, uint8_t edge_alpha) {
   if (renderer == nullptr || !renderer->frame_open || renderer->brush == nullptr) return E_UNEXPECTED;
-  if (width <= 0.0f || height <= 0.0f) return E_INVALIDARG;
+  if (!(width > 0.0f && height > 0.0f)) return S_OK;  // a collapsed surface has nothing to draw
   D2D1::Matrix3x2F transform;
   renderer->d2d_context->GetTransform(&transform);
   const bool axis_aligned = transform._12 == 0.0f && transform._21 == 0.0f && transform._11 > 0.0f && transform._22 > 0.0f;

@@ -703,6 +703,11 @@ func (d *DisplayList) recordHorizontalEdgeFade(kind displayCommandKind, rect Rec
 }
 
 func (d *DisplayList) recordEdgeFade(kind displayCommandKind, rect Rect, top, bottom float32) {
+	// A collapsed rect has no ramp to draw. Begin and End carry the same rect, so both are
+	// skipped together and the native layer stack stays balanced.
+	if !(rect.Width > 0 && rect.Height > 0) {
+		return
+	}
 	d.appendCommand(displayCommand{kind: kind, rect: rect,
 		radius: min(max(float32(0), top), rect.Height/2), stroke: min(max(float32(0), bottom), rect.Height/2)})
 	// Native layer boundaries clear the current clip; restore the portable clip state.

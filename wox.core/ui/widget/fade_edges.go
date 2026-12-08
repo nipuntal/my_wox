@@ -8,11 +8,17 @@ type FadeEdges struct {
 }
 
 func (w FadeEdges) layout(ctx context, available constraints) *node {
-	result := &node{fadeTop: max(0, w.Top), fadeBottom: max(0, w.Bottom)}
+	result := &node{}
 	if w.Child != nil {
 		child := available.constrainNode(w.Child.layout(ctx, available))
 		result.bounds.Width, result.bounds.Height = child.bounds.Width, child.bounds.Height
 		result.children = []*node{child}
 	}
-	return available.constrainNode(result)
+	result = available.constrainNode(result)
+	// Fade only content that has area; the ramps never exceed half the height.
+	if result.bounds.Width > 0 && result.bounds.Height > 0 {
+		result.fadeTop = min(max(0, w.Top), result.bounds.Height/2)
+		result.fadeBottom = min(max(0, w.Bottom), result.bounds.Height/2)
+	}
+	return result
 }
