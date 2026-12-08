@@ -15,6 +15,9 @@ int32_t wox_renderer_test_floating_material(uint8_t *pixels, int32_t size, float
 int32_t wox_renderer_test_opacity(uint8_t *pixels, int32_t size, float scale, float opacity);
 int32_t wox_renderer_test_edge_fade(uint8_t *pixels, int32_t size, float scale, float top, float bottom);
 int32_t wox_renderer_set_corner_radius(WoxRenderer *renderer, float physical_radius);
+int32_t wox_renderer_visibility_prepare(WoxRenderer *renderer, float center_x, float center_y, float blur_scale, float start_offset);
+int32_t wox_renderer_visibility_animate(WoxRenderer *renderer, int32_t entering, float center_x, float center_y, float blur_scale, float start_offset, float *duration);
+int32_t wox_renderer_visibility_settle(WoxRenderer *renderer);
 
 // WoxRendererGpuMemory carries what the graphics driver attributes to this process, already split
 // by where the memory physically lives. System memory the driver holds on our behalf shows up in

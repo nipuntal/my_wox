@@ -89,6 +89,11 @@ struct WoxRenderer {
  IDCompositionRectangleClip *window_clip = nullptr;
   IDCompositionVisual *composition_visual = nullptr;
   IDCompositionVisual *overlay_visual = nullptr;
+  // Optional v3 view of composition_device (Windows 10+), used only for the show/hide blur.
+  IDCompositionDevice3 *composition_device3 = nullptr;
+  IDCompositionEffectGroup *visibility_group = nullptr;
+  IDCompositionScaleTransform *visibility_scale = nullptr;
+  IDCompositionGaussianBlurEffect *visibility_blur = nullptr;
   ID2D1Factory1 *d2d_factory = nullptr;
   ID2D1Device *d2d_device = nullptr;
   ID2D1DeviceContext *d2d_context = nullptr;
@@ -979,11 +984,15 @@ static void destroy_renderer(WoxRenderer *renderer) {
   release_com(&renderer->d2d_device);
   release_com(&renderer->d2d_factory);
   release_com(&renderer->dwrite_factory);
+  release_com(&renderer->visibility_blur);
+  release_com(&renderer->visibility_scale);
+  release_com(&renderer->visibility_group);
   release_com(&renderer->overlay_visual);
   release_com(&renderer->composition_visual);
   release_com(&renderer->window_clip);
  release_com(&renderer->composition_root);
   release_com(&renderer->composition_target);
+  release_com(&renderer->composition_device3);
   release_com(&renderer->composition_device);
   release_com(&renderer->overlay_swap_chain);
   release_com(&renderer->swap_chain);
@@ -1050,7 +1059,15 @@ extern "C" int32_t wox_renderer_create(uintptr_t window_handle, uint32_t width, 
     result = dxgi_factory->CreateSwapChainForComposition(renderer->device, &swap_chain_description, nullptr, &renderer->swap_chain);
   }
   if (SUCCEEDED(result)) {
-    result = DCompositionCreateDevice(dxgi_device, __uuidof(IDCompositionDevice), reinterpret_cast<void **>(&renderer->composition_device));
+    // The v3 entry point still serves the v1 interface used everywhere here, and additionally
+    // exposes IDCompositionDevice3 for the launcher's show/hide blur. Older systems fall back.
+    result = DCompositionCreateDevice3(dxgi_device, __uuidof(IDCompositionDevice), reinterpret_cast<void **>(&renderer->composition_device));
+    if (FAILED(result)) {
+      result = DCompositionCreateDevice(dxgi_device, __uuidof(IDCompositionDevice), reinterpret_cast<void **>(&renderer->composition_device));
+    }
+    if (SUCCEEDED(result) && FAILED(renderer->composition_device->QueryInterface(__uuidof(IDCompositionDevice3), reinterpret_cast<void **>(&renderer->composition_device3)))) {
+      renderer->composition_device3 = nullptr;
+    }
   }
   if (SUCCEEDED(result)) {
     result = renderer->composition_device->CreateTargetForHwnd(reinterpret_cast<HWND>(window_handle), FALSE, &renderer->composition_target);
@@ -2369,6 +2386,195 @@ extern "C" int32_t wox_renderer_set_corner_radius(WoxRenderer *renderer, float p
  }
  if (SUCCEEDED(result)) result = renderer->composition_device->Commit();
  return result;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Visibility animation (launcher show/hide).
+//
+// Every property runs as a DirectComposition animation, so DWM evaluates the motion on its own
+// clock at the display refresh rate: the app does no per-frame work, and a busy UI thread (the
+// first query render, plugin results arriving) cannot make the motion stutter. Each curve is a
+// closed-form function sampled into piecewise cubic Hermite segments, which DirectComposition
+// evaluates exactly. The effects are attached only while animating and detached by
+// wox_renderer_visibility_settle, because an idle zero-sigma blur or a group opacity would
+// still cost an extra composition pass on every frame.
+// ---------------------------------------------------------------------------------------------
+
+namespace visibility {
+
+constexpr double kEnterDuration = 0.45;    // spring settle time; opacity and blur finish earlier
+constexpr double kEnterFade = 0.17;
+constexpr double kEnterUnblur = 0.30;
+constexpr double kExitDuration = 0.15;
+constexpr float kEnterScale = 0.92f;       // spring start
+constexpr float kExitScale = 0.95f;
+constexpr float kEnterBlur = 14.0f;        // logical px of Gaussian standard deviation
+constexpr float kExitBlur = 10.0f;
+// Underdamped spring: damping 0.55 overshoots ~1% (about 6px on a 560px launcher) and settles
+// well inside kEnterDuration, which reads as a soft bounce rather than a wobble.
+constexpr double kSpringDamping = 0.55;
+constexpr double kSpringFrequency = 22.0;  // rad/s
+
+inline double clamp01(double value) { return value < 0.0 ? 0.0 : (value > 1.0 ? 1.0 : value); }
+
+inline double enter_opacity(double t) {
+  const double u = 1.0 - clamp01(t / kEnterFade);
+  return 1.0 - u * u * u;  // ease-out cubic
+}
+
+inline double enter_blur(double t, double blur_scale) {
+  const double u = 1.0 - clamp01(t / kEnterUnblur);
+  return kEnterBlur * blur_scale * u * u * u * u;  // ease-out quart toward a sharp frame
+}
+
+inline double enter_scale(double t) {
+  if (t <= 0.0) return kEnterScale;
+  const double zeta = kSpringDamping, omega = kSpringFrequency;
+  const double omega_d = omega * std::sqrt(1.0 - zeta * zeta);
+  const double envelope = std::exp(-zeta * omega * t);
+  const double offset = envelope * (std::cos(omega_d * t) + zeta * omega / omega_d * std::sin(omega_d * t));
+  return 1.0 - (1.0 - kEnterScale) * offset;
+}
+
+inline double exit_opacity(double t) {
+  const double u = clamp01(t / kExitDuration);
+  return 1.0 - u * u;  // ease-in: hold briefly, then fall away
+}
+
+inline double exit_blur(double t, double blur_scale) {
+  const double u = clamp01(t / kExitDuration);
+  return kExitBlur * blur_scale * u * u;
+}
+
+inline double exit_scale(double t) {
+  const double u = clamp01(t / kExitDuration);
+  return 1.0 - (1.0 - kExitScale) * u * u;
+}
+
+// build_animation fits f on [start, end] (seconds) with cubic Hermite segments. The animation
+// clock starts at the commit, so animation time 0 maps to curve time `start`; that offset is
+// how a re-show during the exit animation resumes the entry from the matching visual state.
+template <typename F>
+HRESULT build_animation(IDCompositionDevice *device, F f, double start, double end, int segments, IDCompositionAnimation **out) {
+  *out = nullptr;
+  IDCompositionAnimation *animation = nullptr;
+  HRESULT result = device->CreateAnimation(&animation);
+  if (FAILED(result)) return result;
+  const double span = end - start;
+  if (span > 1e-4) {
+    const double h = span / segments;
+    const double eps = std::min(1e-4, h * 0.25);
+    const auto derivative = [&](double t) {
+      const double lo = std::max(start, t - eps), hi = std::min(end, t + eps);
+      return (f(hi) - f(lo)) / (hi - lo);
+    };
+    for (int i = 0; i < segments && SUCCEEDED(result); ++i) {
+      const double t0 = start + h * i, t1 = t0 + h;
+      const double v0 = f(t0), v1 = f(t1), d0 = derivative(t0), d1 = derivative(t1);
+      const double quadratic = (3.0 * (v1 - v0) / h - 2.0 * d0 - d1) / h;
+      const double cubic = (2.0 * (v0 - v1) / h + d0 + d1) / (h * h);
+      result = animation->AddCubic(h * i, static_cast<float>(v0), static_cast<float>(d0), static_cast<float>(quadratic), static_cast<float>(cubic));
+    }
+  }
+  if (SUCCEEDED(result)) result = animation->End(std::max(0.0, span), static_cast<float>(f(end)));
+  if (FAILED(result)) {
+    animation->Release();
+    return result;
+  }
+  *out = animation;
+  return S_OK;
+}
+
+// ensure_effects lazily creates the effect objects for this composition device. Blur needs
+// IDCompositionDevice3 (Windows 10+); without it the animation degrades to fade and scale.
+HRESULT ensure_effects(WoxRenderer *renderer) {
+  HRESULT result = S_OK;
+  if (renderer->visibility_group == nullptr) result = renderer->composition_device->CreateEffectGroup(&renderer->visibility_group);
+  if (SUCCEEDED(result) && renderer->visibility_scale == nullptr) result = renderer->composition_device->CreateScaleTransform(&renderer->visibility_scale);
+  if (SUCCEEDED(result) && renderer->visibility_blur == nullptr && renderer->composition_device3 != nullptr) {
+    if (FAILED(renderer->composition_device3->CreateGaussianBlurEffect(&renderer->visibility_blur))) {
+      renderer->visibility_blur = nullptr;
+    }
+  }
+  return result;
+}
+
+HRESULT attach(WoxRenderer *renderer, float center_x, float center_y) {
+  HRESULT result = renderer->visibility_scale->SetCenterX(center_x);
+  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetCenterY(center_y);
+  if (SUCCEEDED(result)) result = renderer->composition_root->SetEffect(renderer->visibility_group);
+  if (SUCCEEDED(result)) result = renderer->composition_root->SetTransform(renderer->visibility_scale);
+  if (SUCCEEDED(result) && renderer->visibility_blur != nullptr) result = renderer->composition_visual->SetEffect(renderer->visibility_blur);
+  return result;
+}
+
+}  // namespace visibility
+
+// wox_renderer_visibility_prepare sets the static entry pose (no animation yet) so the first
+// composed frame after ShowWindow is already transparent, scaled down and blurred.
+extern "C" int32_t wox_renderer_visibility_prepare(WoxRenderer *renderer, float center_x, float center_y, float blur_scale, float start_offset) {
+  if (renderer == nullptr || renderer->composition_device == nullptr || renderer->composition_root == nullptr) return E_INVALIDARG;
+  HRESULT result = visibility::ensure_effects(renderer);
+  if (SUCCEEDED(result)) result = visibility::attach(renderer, center_x, center_y);
+  const double t = start_offset;
+  if (SUCCEEDED(result)) result = renderer->visibility_group->SetOpacity(static_cast<float>(visibility::enter_opacity(t)));
+  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleX(static_cast<float>(visibility::enter_scale(t)));
+  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleY(static_cast<float>(visibility::enter_scale(t)));
+  if (SUCCEEDED(result) && renderer->visibility_blur != nullptr) result = renderer->visibility_blur->SetStandardDeviation(static_cast<float>(visibility::enter_blur(t, blur_scale)));
+  if (SUCCEEDED(result)) result = renderer->composition_device->Commit();
+  return result;
+}
+
+// wox_renderer_visibility_animate starts the entry (entering != 0) or exit animation and
+// reports its duration in seconds, after which the caller settles or hides the window.
+extern "C" int32_t wox_renderer_visibility_animate(WoxRenderer *renderer, int32_t entering, float center_x, float center_y, float blur_scale, float start_offset, float *duration) {
+  if (renderer == nullptr || renderer->composition_device == nullptr || renderer->composition_root == nullptr || duration == nullptr) return E_INVALIDARG;
+  *duration = 0.0f;
+  HRESULT result = visibility::ensure_effects(renderer);
+  if (SUCCEEDED(result)) result = visibility::attach(renderer, center_x, center_y);
+  if (FAILED(result)) return result;
+  IDCompositionDevice *device = renderer->composition_device;
+  const double scale_blur = blur_scale;
+  IDCompositionAnimation *opacity = nullptr, *scale = nullptr, *blur = nullptr;
+  double end = 0.0;
+  if (entering != 0) {
+    const double start = std::min(static_cast<double>(start_offset), visibility::kEnterDuration);
+    end = visibility::kEnterDuration;
+    result = visibility::build_animation(device, visibility::enter_opacity, std::min(start, visibility::kEnterFade), visibility::kEnterFade, 4, &opacity);
+    if (SUCCEEDED(result)) result = visibility::build_animation(device, visibility::enter_scale, start, end, 14, &scale);
+    if (SUCCEEDED(result) && renderer->visibility_blur != nullptr) {
+      result = visibility::build_animation(device, [scale_blur](double t) { return visibility::enter_blur(t, scale_blur); }, std::min(start, visibility::kEnterUnblur), visibility::kEnterUnblur, 6, &blur);
+    }
+    end -= start;
+  } else {
+    end = visibility::kExitDuration;
+    result = visibility::build_animation(device, visibility::exit_opacity, 0.0, end, 4, &opacity);
+    if (SUCCEEDED(result)) result = visibility::build_animation(device, visibility::exit_scale, 0.0, end, 4, &scale);
+    if (SUCCEEDED(result) && renderer->visibility_blur != nullptr) {
+      result = visibility::build_animation(device, [scale_blur](double t) { return visibility::exit_blur(t, scale_blur); }, 0.0, end, 4, &blur);
+    }
+  }
+  if (SUCCEEDED(result)) result = renderer->visibility_group->SetOpacity(opacity);
+  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleX(scale);
+  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleY(scale);
+  if (SUCCEEDED(result) && blur != nullptr) result = renderer->visibility_blur->SetStandardDeviation(blur);
+  if (SUCCEEDED(result)) result = device->Commit();
+  release_com(&opacity);
+  release_com(&scale);
+  release_com(&blur);
+  if (SUCCEEDED(result)) *duration = static_cast<float>(end);
+  return result;
+}
+
+// wox_renderer_visibility_settle detaches the animation effects once the motion has finished,
+// restoring the plain composition path (no offscreen group, no blur pass) for normal frames.
+extern "C" int32_t wox_renderer_visibility_settle(WoxRenderer *renderer) {
+  if (renderer == nullptr || renderer->composition_device == nullptr || renderer->composition_root == nullptr) return E_INVALIDARG;
+  HRESULT result = renderer->composition_root->SetEffect(nullptr);
+  if (SUCCEEDED(result)) result = renderer->composition_root->SetTransform(static_cast<IDCompositionTransform *>(nullptr));
+  if (SUCCEEDED(result) && renderer->composition_visual != nullptr) result = renderer->composition_visual->SetEffect(nullptr);
+  if (SUCCEEDED(result)) result = renderer->composition_device->Commit();
+  return result;
 }
 
 // Offscreen targets replay the Go encoder and production frame lifecycle without a HWND or presentation.

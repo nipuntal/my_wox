@@ -706,6 +706,7 @@ func (a *App) start() error {
 		// macOS floating level and Linux layer-shell TOP already do that without
 		// occupying the overlay band, so timer/tooltip HUDs can sit above Wox.
 		Topmost:              launcherQueryWindowTopmost(runtime.GOOS),
+		AnimateVisibility:    true,
 		OnFrame:              host.Frame,
 		OnFramePresented:     onPresented,
 		OnEnvironmentChanged: onEnvironmentChanged,

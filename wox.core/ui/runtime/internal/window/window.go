@@ -126,7 +126,10 @@ type WindowOptions struct {
 	// cannot open behind Wox when both share the floating window band.
 	Topmost    bool
 	HideOnBlur bool
-	OnFrame    func(displayList *DisplayList, frame FrameInfo)
+	// AnimateVisibility plays a compositor-driven fade, unblur and spring scale when the window
+	// is shown, and the reverse before it hides. Windows only; other platforms ignore it.
+	AnimateVisibility bool
+	OnFrame           func(displayList *DisplayList, frame FrameInfo)
 	// OnFramePresented observes successful native presentation on the rendering thread.
 	OnFramePresented           func(frameID uint64, presentedAt time.Time)
 	OnFocus                    func(event FocusEvent)

@@ -554,3 +554,40 @@ func (r *nativeRenderer) resourceStats() FrameRendererResourceMetrics {
 	C.wox_renderer_resource_stats(r.handle, &stats)
 	return FrameRendererResourceMetrics{TextRasterizations: int(stats.text_rasterizations), ImageCreates: int(stats.image_creates), ImageUploads: int(stats.image_uploads), CacheHits: int(stats.cache_hits), CacheEvictions: int(stats.cache_evictions), ResidentBytes: int64(stats.resident_bytes)}
 }
+
+// visibilityPrepare sets the launcher's entry pose (transparent, scaled down, blurred) before its
+// first frame is composed. startOffset resumes the entry curves mid-way after an interrupted exit.
+func (r *nativeRenderer) visibilityPrepare(centerX, centerY, blurScale, startOffset float32) error {
+	if r == nil || r.handle == nil {
+		return nil
+	}
+	if result := C.wox_renderer_visibility_prepare(r.handle, C.float(centerX), C.float(centerY), C.float(blurScale), C.float(startOffset)); result < 0 {
+		return hresultError("prepare visibility animation", result)
+	}
+	return nil
+}
+
+// visibilityAnimate hands the entry or exit motion to DirectComposition and returns how long it
+// runs; the compositor drives every frame, so the caller only acts again once it has finished.
+func (r *nativeRenderer) visibilityAnimate(entering bool, centerX, centerY, blurScale, startOffset float32) (time.Duration, error) {
+	if r == nil || r.handle == nil {
+		return 0, nil
+	}
+	var seconds C.float
+	result := C.wox_renderer_visibility_animate(r.handle, C.int32_t(boolByte(entering)), C.float(centerX), C.float(centerY), C.float(blurScale), C.float(startOffset), &seconds)
+	if result < 0 {
+		return 0, hresultError("start visibility animation", result)
+	}
+	return time.Duration(float64(seconds) * float64(time.Second)), nil
+}
+
+// visibilitySettle detaches the animation effects so idle frames compose without extra passes.
+func (r *nativeRenderer) visibilitySettle() error {
+	if r == nil || r.handle == nil {
+		return nil
+	}
+	if result := C.wox_renderer_visibility_settle(r.handle); result < 0 {
+		return hresultError("settle visibility animation", result)
+	}
+	return nil
+}

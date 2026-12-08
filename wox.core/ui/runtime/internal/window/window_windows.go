@@ -164,6 +164,7 @@ const (
 	windowCommandClearRendererCache
 	windowCommandRestoreForeground
 	windowCommandConfirmActivation
+	windowCommandVisibilityFinished
 	windowCommandClose
 )
 
@@ -194,7 +195,9 @@ type windowCommand struct {
 	nativeFileCornerRadius      float32
 	nativeFilePreviewGeneration uint64
 	restoreForeground           win.HWND
-	reply                       chan windowCommandResult
+	// visibilityGeneration ties a finished show/hide animation to the transition that started it.
+	visibilityGeneration uint64
+	reply                chan windowCommandResult
 }
 
 type windowCommandResult struct {
@@ -237,6 +240,7 @@ type platformWindow struct {
 	frameDisplayList        DisplayList
 	rendererTrimTimer       *time.Timer
 	rendererCacheClearTimer *time.Timer
+	visibility              visibilityAnimationState
 	// a11ySyncedHash is the content hash of the last tree pushed to the native UIA mirror. The
 	// mirror is only filled while a client is attached or has asked for the root. Content is
 	// compared instead of Generation because some publishers (the screenshot editor) reuse a
@@ -1665,7 +1669,7 @@ func windowProcedure(hwnd win.HWND, message uint32, wParam, lParam uintptr) uint
 		}
 		fallthrough
 	case windowForceCloseMessage:
-		window.hideNative()
+		window.hideNativeImmediately()
 		win.DestroyWindow(hwnd)
 		return 0
 	case win.WM_DESTROY:
@@ -2039,7 +2043,7 @@ func (w *platformWindow) drainCommands() {
 			for _, remaining := range commands[index+1:] {
 				remaining.reply <- windowCommandResult{err: errors.New("window closed before command completed")}
 			}
-			w.hideNative()
+			w.hideNativeImmediately()
 			win.DestroyWindow(w.hwnd)
 			return
 		}
@@ -2213,8 +2217,11 @@ func (w *platformWindow) executeCommand(command windowCommand) windowCommandResu
 	case windowCommandConfirmActivation:
 		w.confirmActivation()
 		return windowCommandResult{}
+	case windowCommandVisibilityFinished:
+		w.finishVisibilityAnimation(command.visibilityGeneration)
+		return windowCommandResult{}
 	case windowCommandClose:
-		w.hideNative()
+		w.hideNativeImmediately()
 		win.DestroyWindow(w.hwnd)
 		return windowCommandResult{}
 	default:
@@ -2422,6 +2429,7 @@ func (w *platformWindow) showNative() (FocusEpoch, error) {
 		showCommand = win.SW_RESTORE
 	}
 	w.syncScaleFromNativeWindow()
+	enter := w.prepareEnterAnimation()
 	var client win.RECT
 	var frameID uint64
 	if win.GetClientRect(w.hwnd, &client) {
@@ -2459,6 +2467,7 @@ func (w *platformWindow) showNative() (FocusEpoch, error) {
 		w.scheduleActivationConfirm()
 	}
 	w.synchronizeBackdropAfterShow()
+	w.startEnterAnimation(enter)
 	// The frame drawn before ShowWindow already presented this content; only a window that could
 	// not draw it (no renderer client area yet) still needs a paint request.
 	if frameID == 0 {
@@ -2489,6 +2498,20 @@ func (w *platformWindow) synchronizeBackdropAfterShow() {
 
 // hideNative ends the current epoch and only restores a foreground window Wox still owns.
 func (w *platformWindow) hideNative() {
+	w.hideNativeWith(true)
+}
+
+// hideNativeImmediately skips the exit animation for windows that are about to be destroyed.
+func (w *platformWindow) hideNativeImmediately() {
+	w.stopVisibilityTimer()
+	w.visibility.exiting = false
+	w.hideNativeWith(false)
+	if win.IsWindowVisible(w.hwnd) {
+		w.finishHide()
+	}
+}
+
+func (w *platformWindow) hideNativeWith(animate bool) {
 	if !w.focus.visible {
 		return
 	}
@@ -2503,14 +2526,152 @@ func (w *platformWindow) hideNative() {
 	w.focus.previousForeground = 0
 	w.setActive(false)
 	_ = w.stopAnimationFrames()
-	win.ShowWindow(w.hwnd, win.SW_HIDE)
-	w.scheduleRendererCacheClear()
-	w.scheduleRendererTrim()
+	// Focus returns to the previous app right away; only the HWND hide waits for the exit
+	// motion, so typing after a hide never lands in the fading launcher.
+	if !animate || !w.startExitAnimation() {
+		w.finishHide()
+	}
 
 	if shouldRestore && isRestorableForegroundWindow(previous) {
 		activateWindow(previous)
 		w.scheduleForegroundRestore(previous)
 	}
+}
+
+// visibilityAnimationState tracks the compositor-driven show/hide motion of an
+// AnimateVisibility window. The compositor runs the frames; this only remembers what to do
+// when the motion ends and how far an interrupted exit had progressed.
+type visibilityAnimationState struct {
+	exiting     bool
+	exitStarted time.Time
+	timer       *time.Timer
+	generation  uint64
+}
+
+// These mirror the native curve constants (renderer_windows.cpp, namespace visibility) so an
+// interrupted exit can resume the entry from the matching opacity.
+const (
+	visibilityEnterFade    = 170 * time.Millisecond
+	visibilityExitDuration = 150 * time.Millisecond
+	// visibilityFinishSlack lets DWM present the final animation frame before settling or hiding.
+	visibilityFinishSlack = 16 * time.Millisecond
+)
+
+// enterAnimation carries the pose chosen in prepareEnterAnimation to startEnterAnimation.
+type enterAnimation struct {
+	active      bool
+	startOffset float32
+	center      [2]float32
+}
+
+func (w *platformWindow) visibilityCenter() [2]float32 {
+	var client win.RECT
+	if !win.GetClientRect(w.hwnd, &client) {
+		return [2]float32{}
+	}
+	return [2]float32{float32(client.Right-client.Left) / 2, float32(client.Bottom-client.Top) / 2}
+}
+
+// prepareEnterAnimation sets the entry pose before the first frame is drawn, so the window is
+// never composed fully opaque for a refresh before the motion starts.
+func (w *platformWindow) prepareEnterAnimation() enterAnimation {
+	if !w.options.AnimateVisibility || w.renderer == nil {
+		return enterAnimation{}
+	}
+	if win.IsWindowVisible(w.hwnd) && !w.visibility.exiting {
+		return enterAnimation{}
+	}
+	w.stopVisibilityTimer()
+	enter := enterAnimation{active: true, center: w.visibilityCenter()}
+	if w.visibility.exiting {
+		// The exit fades opacity as 1-u². Resume the entry where its ease-out opacity
+		// 1-(1-t/fade)³ matches, so a quick re-show reverses smoothly instead of blinking.
+		u := min(1, float64(time.Since(w.visibility.exitStarted))/float64(visibilityExitDuration))
+		enter.startOffset = float32(visibilityEnterFade.Seconds() * (1 - math.Cbrt(u*u)))
+		w.visibility.exiting = false
+	}
+	if err := w.renderer.visibilityPrepare(enter.center[0], enter.center[1], w.scale, enter.startOffset); err != nil {
+		util.GetLogger().Warn(context.Background(), "prepare launcher show animation: "+err.Error())
+		_ = w.renderer.visibilitySettle()
+		return enterAnimation{}
+	}
+	return enter
+}
+
+func (w *platformWindow) startEnterAnimation(enter enterAnimation) {
+	if !enter.active {
+		return
+	}
+	duration, err := w.renderer.visibilityAnimate(true, enter.center[0], enter.center[1], w.scale, enter.startOffset)
+	if err != nil {
+		util.GetLogger().Warn(context.Background(), "start launcher show animation: "+err.Error())
+		_ = w.renderer.visibilitySettle()
+		return
+	}
+	w.scheduleVisibilityFinish(duration)
+}
+
+// startExitAnimation plays the reverse motion and defers the HWND hide until it finishes.
+func (w *platformWindow) startExitAnimation() bool {
+	if !w.options.AnimateVisibility || w.renderer == nil || !win.IsWindowVisible(w.hwnd) {
+		return false
+	}
+	w.stopVisibilityTimer()
+	center := w.visibilityCenter()
+	duration, err := w.renderer.visibilityAnimate(false, center[0], center[1], w.scale, 0)
+	if err != nil {
+		util.GetLogger().Warn(context.Background(), "start launcher hide animation: "+err.Error())
+		return false
+	}
+	w.visibility.exiting = true
+	w.visibility.exitStarted = time.Now()
+	w.scheduleVisibilityFinish(duration)
+	return true
+}
+
+func (w *platformWindow) scheduleVisibilityFinish(duration time.Duration) {
+	w.visibility.generation++
+	generation := w.visibility.generation
+	w.visibility.timer = time.AfterFunc(duration+visibilityFinishSlack, func() {
+		_ = w.call(windowCommand{kind: windowCommandVisibilityFinished, visibilityGeneration: generation})
+	})
+}
+
+func (w *platformWindow) stopVisibilityTimer() {
+	if w.visibility.timer != nil {
+		w.visibility.timer.Stop()
+		w.visibility.timer = nil
+	}
+	// Invalidate a callback that already fired but has not run on the window thread yet.
+	w.visibility.generation++
+}
+
+// finishVisibilityAnimation runs on the window thread when a show or hide motion ends.
+func (w *platformWindow) finishVisibilityAnimation(generation uint64) {
+	if generation != w.visibility.generation {
+		return
+	}
+	w.visibility.timer = nil
+	if w.visibility.exiting {
+		w.visibility.exiting = false
+		if !w.focus.visible {
+			w.finishHide()
+		}
+		return
+	}
+	if err := w.renderer.visibilitySettle(); err != nil {
+		util.GetLogger().Warn(context.Background(), "settle launcher show animation: "+err.Error())
+	}
+}
+
+// finishHide removes the HWND from the screen and schedules hidden-window resource cleanup.
+func (w *platformWindow) finishHide() {
+	win.ShowWindow(w.hwnd, win.SW_HIDE)
+	if w.options.AnimateVisibility && w.renderer != nil {
+		_ = w.renderer.visibilitySettle()
+	}
+	w.scheduleRendererCacheClear()
+	w.scheduleRendererTrim()
 }
 
 // scheduleRendererCacheClear releases transient GPU and text caches once the window stays hidden.
