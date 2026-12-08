@@ -2422,7 +2422,11 @@ constexpr float kIorGreen = 1.50f;
 // Real crown glass disperses by about +-0.01; Liquid Glass exaggerates the fringe for effect.
 constexpr float kIorRed = 1.47f;
 constexpr float kIorBlue = 1.54f;
-constexpr float kBezel = 24.0f;          // logical px of the curved rim
+// Wide rim: on the bare query bar (half-height ~35px) the whole pill becomes one lens.
+constexpr float kBezel = 44.0f;          // logical px of the curved rim
+constexpr float kMagnify = 0.035f;       // dome magnification across the whole glass
+// Key light direction in screen space (y grows downward): from above, slightly to the left.
+constexpr float kKeyLight[2] = {-0.35f, -0.94f};
 constexpr float kDomeHeight = 0.9f;      // rim height relative to the bezel width
 constexpr float kBaseThickness = 0.5f;   // flat slab under the rim, relative to the bezel width
 constexpr DWORD kExcludeFromCapture = 0x00000011;  // WDA_EXCLUDEFROMCAPTURE (Windows 10 2004+)
@@ -2505,8 +2509,18 @@ inline uint16_t to_half(float value) {
   return static_cast<uint16_t>(sign | ((static_cast<uint32_t>(exponent) << 10) + ((mantissa + 0x1000u) >> 13)));
 }
 
-// build_maps traces the optics for one glass size. Pixels outside the rim are neutral, so the
-// per-pixel work is confined to the bezel band.
+// build_maps traces the optics for one glass size.
+//
+// Displacement: inside the rim band a vertical view ray is refracted by the convex bevel and
+// carried to the backplane (Snell); across the whole surface a gentle dome adds a slight lens
+// magnification toward the centre, so the backdrop under the glass is lensed, not only its edge.
+//
+// Lighting is premultiplied (c, a): a darkens what lies beneath and c adds light, so one bitmap
+// expresses both transmission loss and reflection. Light lost to Fresnel reflection dims the
+// refracted backdrop at steep angles; that reflected light carries a sky-like environment
+// (bright for normals facing up, dark facing down) instead of a uniform white rim; two sharp
+// Blinn-Phong glints give the crisp highlights of polished glass rather than a broad plastic
+// sheen. The flat interior gets no lighting at all.
 HRESULT build_maps(ID2D1DeviceContext *context, Maps *maps, int32_t glass_width, int32_t glass_height, float radius, float bezel, int32_t margin) {
   release_com(&maps->displacement);
   release_com(&maps->lighting);
@@ -2514,7 +2528,8 @@ HRESULT build_maps(ID2D1DeviceContext *context, Maps *maps, int32_t glass_width,
   const float half_x = glass_width * 0.5f, half_y = glass_height * 0.5f;
   const float r = std::min(radius, std::min(half_x, half_y));
   bezel = std::max(1.0f, std::min(bezel, std::min(half_x, half_y)));
-  const float max_offset = std::max(1.0f, refraction_offset(0.002f, kIorBlue) * bezel);
+  const float rim_max = refraction_offset(0.002f, kIorBlue) * bezel;
+  const float max_offset = std::max(1.0f, rim_max + kMagnify * std::max(half_x, half_y));
   // Dispersion is applied by scaling one map per channel; the ratio is taken mid-rim, where
   // the fringe is most visible.
   const float reference = refraction_offset(0.12f, kIorGreen);
@@ -2530,28 +2545,12 @@ HRESULT build_maps(ID2D1DeviceContext *context, Maps *maps, int32_t glass_width,
     displacement[i + 2] = neutral;
     displacement[i + 3] = one;
   }
-  // Light from the upper left (screen y grows downward) and a weaker bounce from the lower right.
-  const float l1[3] = {-0.40f, -0.80f, 0.45f}, l2[3] = {0.40f, 0.80f, 0.45f};
-  float h1[3], h2[3];
-  const auto half_vector = [](const float l[3], float h[3]) {
-    const float n = std::sqrt(l[0] * l[0] + l[1] * l[1] + l[2] * l[2]);
-    h[0] = l[0] / n;
-    h[1] = l[1] / n;
-    h[2] = l[2] / n + 1.0f;
-    const float m = std::sqrt(h[0] * h[0] + h[1] * h[1] + h[2] * h[2]);
-    h[0] /= m;
-    h[1] /= m;
-    h[2] /= m;
+  const auto normalize3 = [](float v[3]) {
+    const float n = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    v[0] /= n;
+    v[1] /= n;
+    v[2] /= n;
   };
-  half_vector(l1, h1);
-  half_vector(l2, h2);
-  const auto shade = [&](float nx, float ny, float nz) {
-    const float s1 = std::pow(std::max(0.0f, nx * h1[0] + ny * h1[1] + nz * h1[2]), 40.0f);
-    const float s2 = std::pow(std::max(0.0f, nx * h2[0] + ny * h2[1] + nz * h2[2]), 40.0f) * 0.4f;
-    const float fresnel = 0.04f + 0.96f * std::pow(1.0f - clampf(nz, 0.0f, 1.0f), 5.0f);
-    return clampf(s1 * 0.75f + s2 + fresnel * 0.45f, 0.0f, 0.9f);
-  };
-  const uint8_t interior = static_cast<uint8_t>(std::lround(shade(0.0f, 0.0f, 1.0f) * 255.0f));
   const float center_x = margin + half_x, center_y = margin + half_y;
   const float e = 0.5f;
   for (int32_t py = 0; py < height; ++py) {
@@ -2560,29 +2559,45 @@ HRESULT build_maps(ID2D1DeviceContext *context, Maps *maps, int32_t glass_width,
       const float sdf = rounded_rect_sdf(x, y, half_x, half_y, r);
       if (sdf >= 0.0f) continue;
       const size_t index = (static_cast<size_t>(py) * width + px) * 4;
+      // Dome magnification: sample slightly toward the centre everywhere inside the glass.
+      float vx = -kMagnify * x, vy = -kMagnify * y;
       const float inward = -sdf;
-      if (inward >= bezel) {
-        lighting[index] = lighting[index + 1] = lighting[index + 2] = lighting[index + 3] = interior;
-        continue;
+      if (inward < bezel) {
+        float gx = rounded_rect_sdf(x + e, y, half_x, half_y, r) - rounded_rect_sdf(x - e, y, half_x, half_y, r);
+        float gy = rounded_rect_sdf(x, y + e, half_x, half_y, r) - rounded_rect_sdf(x, y - e, half_x, half_y, r);
+        const float g = std::sqrt(gx * gx + gy * gy);
+        if (g > 1e-6f) {
+          const float dx = -gx / g, dy = -gy / g;
+          const float rim = inward / bezel;
+          // The ray bends toward the inward normal, so each rim pixel shows the backdrop further
+          // inside: the compressed, lensed band characteristic of thick glass.
+          const float offset = refraction_offset(rim, kIorGreen) * bezel;
+          vx += dx * offset;
+          vy += dy * offset;
+          float rim_height = 0.0f, slope = 0.0f;
+          rim_profile(rim, &rim_height, &slope);
+          float n[3] = {-slope * dx, -slope * dy, 1.0f};
+          normalize3(n);
+          const float cos_view = clampf(n[2], 0.0f, 1.0f);
+          const float fresnel = 0.04f + 0.96f * std::pow(1.0f - cos_view, 5.0f);
+          // Environment seen in the reflection: brighter for normals facing up the screen.
+          const float environment = 0.25f + 0.55f * clampf(0.5f - 0.5f * n[1] / std::max(1e-3f, std::sqrt(n[0] * n[0] + n[1] * n[1])), 0.0f, 1.0f);
+          // Rim glint: light grazing the bevel catches as a thin arc along the edge that faces it,
+          // strongest where the bevel is steepest (the outer rim) and fading around the sides; a
+          // weaker counter-arc lights the opposite edge, as on polished glass.
+          const float facing_key = -dx * kKeyLight[0] - dy * kKeyLight[1];
+          const float steep = std::pow(1.0f - cos_view, 4.0f);
+          const float glint = (0.85f * std::pow(std::max(0.0f, facing_key), 2.5f) + 0.3f * std::pow(std::max(0.0f, -facing_key), 3.0f)) * steep;
+          const float reflected = fresnel * 0.55f;
+          const float add = clampf(reflected * environment + glint, 0.0f, 1.0f);
+          const float alpha = clampf(reflected + glint, 0.0f, 1.0f);
+          const uint8_t c = static_cast<uint8_t>(std::lround(std::min(add, alpha) * 255.0f));
+          lighting[index] = lighting[index + 1] = lighting[index + 2] = c;
+          lighting[index + 3] = static_cast<uint8_t>(std::lround(alpha * 255.0f));
+        }
       }
-      // Inward edge normal from the distance field's gradient.
-      float gx = rounded_rect_sdf(x + e, y, half_x, half_y, r) - rounded_rect_sdf(x - e, y, half_x, half_y, r);
-      float gy = rounded_rect_sdf(x, y + e, half_x, half_y, r) - rounded_rect_sdf(x, y - e, half_x, half_y, r);
-      const float g = std::sqrt(gx * gx + gy * gy);
-      if (g < 1e-6f) continue;
-      const float dx = -gx / g, dy = -gy / g;
-      const float rim = inward / bezel;
-      // The ray bends toward the inward normal, so each rim pixel shows the backdrop a little
-      // further inside: the compressed, lensed band characteristic of thick glass.
-      const float offset = refraction_offset(rim, kIorGreen) * bezel / max_offset;
-      displacement[index] = to_half(0.5f + 0.5f * dx * offset);
-      displacement[index + 1] = to_half(0.5f + 0.5f * dy * offset);
-      float rim_height = 0.0f, slope = 0.0f;
-      rim_profile(rim, &rim_height, &slope);
-      float nx = -slope * dx, ny = -slope * dy, nz = 1.0f;
-      const float n = std::sqrt(nx * nx + ny * ny + nz * nz);
-      const uint8_t a = static_cast<uint8_t>(std::lround(shade(nx / n, ny / n, nz / n) * 255.0f));
-      lighting[index] = lighting[index + 1] = lighting[index + 2] = lighting[index + 3] = a;
+      displacement[index] = to_half(0.5f + 0.5f * vx / max_offset);
+      displacement[index + 1] = to_half(0.5f + 0.5f * vy / max_offset);
     }
   }
   const D2D1_BITMAP_PROPERTIES1 float_props = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_NONE, D2D1::PixelFormat(DXGI_FORMAT_R16G16B16A16_FLOAT, D2D1_ALPHA_MODE_PREMULTIPLIED));
@@ -2810,7 +2825,8 @@ extern "C" int32_t wox_renderer_liquid_glass(WoxRenderer *renderer, float x, flo
     strength = liquid_glass::clampf(strength, 0.0f, 3.0f);
     if (glass != nullptr && gw > 2 && gh > 2) {
       // The margin covers the furthest refracted sample plus the blur kernel.
-      const float reach = liquid_glass::refraction_offset(0.002f, liquid_glass::kIorBlue) * std::min(bezel_px, std::min(gw, gh) * 0.5f) * strength;
+      const float reach = (liquid_glass::refraction_offset(0.002f, liquid_glass::kIorBlue) * std::min(bezel_px, std::min(gw, gh) * 0.5f) +
+                           liquid_glass::kMagnify * std::max(gw, gh) * 0.5f) * strength;
       const int32_t margin = static_cast<int32_t>(std::ceil(reach + 3.0f * sigma_px + 2.0f));
       HRESULT result = S_OK;
       if (liquid_glass::ensure_backdrop(renderer, glass, gx, gy, gw, gh, margin)) {

@@ -77,13 +77,12 @@ func TestLiquidGlassRefractsBackdrop(t *testing.T) {
 	if path := os.Getenv("WOX_GLASS_BACKDROP"); path != "" {
 		backdrop, backdropWidth, backdropHeight = loadBackdrop(t, path)
 	}
+	if os.Getenv("WOX_GLASS_PILL") != "" {
+		height = 130
+	}
 	originX, originY := (backdropWidth-width)/2, (backdropHeight-height)/2
 	glass := Rect{X: 16, Y: 16, Width: float32(width)/scale - 32, Height: float32(height)/scale - 32}
-	strength, frost := float32(1), float32(3)
-	if os.Getenv("WOX_GLASS_STRONG") != "" {
-		strength, frost = 2.5, 0.5
-	}
-	pixels, status := testWindowsLiquidGlass(backdrop, backdropWidth, backdropHeight, originX, originY, width, height, scale, glass, 32, strength, frost, 0x40)
+	pixels, status := testWindowsLiquidGlass(backdrop, backdropWidth, backdropHeight, originX, originY, width, height, scale, glass, 32, 1, 0, 0x40)
 	if status < 0 {
 		t.Fatalf("liquid glass render failed: 0x%08X", uint32(status))
 	}
@@ -92,7 +91,11 @@ func TestLiquidGlassRefractsBackdrop(t *testing.T) {
 		for i := 0; i < width*height; i++ {
 			img.Pix[i*4], img.Pix[i*4+1], img.Pix[i*4+2], img.Pix[i*4+3] = pixels[i*4+2], pixels[i*4+1], pixels[i*4], 255
 		}
-		file, err := os.Create(filepath.Join(dir, "liquid_glass.png"))
+		name := "liquid_glass.png"
+		if os.Getenv("WOX_GLASS_PILL") != "" {
+			name = "liquid_glass_pill.png"
+		}
+		file, err := os.Create(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatal(err)
 		}

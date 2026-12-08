@@ -879,13 +879,13 @@ func optionalThemeColor(value string) *woxui.Color {
 
 // toolbarMaterialForTheme keeps omitted controls on the platform's existing material.
 // appMaterialForTheme turns the window background into liquid glass when the theme asks for it.
-// The frost is light on purpose: enough to keep text readable, little enough that the rim's
-// refraction of the desktop stays visible.
+// The glass is clear (no frost) so the lensed desktop stays sharp; the theme's tint and a mild
+// saturation lift carry legibility.
 func appMaterialForTheme(theme themeData) *woxui.FloatingMaterialStyle {
 	if theme.AppLiquidGlass == nil || *theme.AppLiquidGlass <= 0 {
 		return nil
 	}
-	return &woxui.FloatingMaterialStyle{Sigma: 2, Brightness: 1.05, Saturation: 1.4, LiquidGlass: float32(*theme.AppLiquidGlass)}
+	return &woxui.FloatingMaterialStyle{Sigma: 0, Brightness: 1, Saturation: 1.15, LiquidGlass: float32(*theme.AppLiquidGlass)}
 }
 
 func toolbarMaterialForTheme(theme themeData) *woxui.FloatingMaterialStyle {

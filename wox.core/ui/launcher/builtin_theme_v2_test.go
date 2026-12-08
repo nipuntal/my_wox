@@ -78,7 +78,7 @@ func TestBuiltinThemesUseV2(t *testing.T) {
 			expected.AppWindowChrome = true
 			if name == "glass" {
 				// Wox Glass refracts the live desktop, so its tint is lighter to let the glass show.
-				strength := 1.8
+				strength := 1.0
 				expected.AppLiquidGlass = &strength
 			}
 			left, right := reflect.ValueOf(expected), reflect.ValueOf(fromCoreTheme(after))
@@ -132,7 +132,7 @@ func TestBuiltinThemesUseV2(t *testing.T) {
 						want.A = 0xEB
 					}
 					if name == "glass" && field == "AppBackgroundColor" {
-						want, ok = decodeThemeColor("#12121659")
+						want, ok = decodeThemeColor("#12121640")
 					}
 					got, valid := decodeThemeColor(right.Field(i).String())
 					if !ok || !valid || want != got {
