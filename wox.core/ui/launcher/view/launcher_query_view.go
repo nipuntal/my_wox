@@ -223,9 +223,16 @@ func (p launcherQueryLoadingProps) Equal(other launcherQueryLoadingProps) bool {
 	return p == other
 }
 
+// Default horizontal insets inside the query pill. The adapter's width budget uses the same
+// values, so both must change together.
+const (
+	QueryBoxPaddingLeft  = float32(18)
+	QueryBoxPaddingRight = float32(14)
+)
+
 // LauncherHeaderView builds the query box and prepared accessory views.
 func LauncherHeaderView(props LauncherHeaderProps) woxwidget.Widget {
-	queryLeftPadding := scaledLauncherSize(8, props.DensityScale)
+	queryLeftPadding := scaledLauncherSize(QueryBoxPaddingLeft, props.DensityScale)
 	if props.Theme.QueryBoxPaddingLeft != nil {
 		queryLeftPadding = float32(max(0, *props.Theme.QueryBoxPaddingLeft))
 	}
@@ -338,7 +345,7 @@ func LauncherHeaderView(props LauncherHeaderProps) woxwidget.Widget {
 		Padding: woxwidget.Insets{Left: props.AppPadding.Left, Top: props.AppPadding.Top, Right: props.AppPadding.Right, Bottom: props.AppPadding.Bottom},
 		Child: woxwidget.Constrained{FillWidth: true, Child: woxwidget.Container{
 			Height: props.QueryBoxHeight, Radius: props.QueryRadius, Color: props.Theme.QueryBackground, Surface: props.Theme.Surfaces.Get("QueryBox"),
-			Padding: woxwidget.Insets{Left: queryLeftPadding, Right: scaledLauncherSize(6, props.DensityScale)},
+			Padding: woxwidget.Insets{Left: queryLeftPadding, Right: scaledLauncherSize(QueryBoxPaddingRight, props.DensityScale)},
 			Child:   woxwidget.Flex{Axis: woxwidget.Horizontal, Gap: accessoryGap, Children: children},
 		}},
 	})

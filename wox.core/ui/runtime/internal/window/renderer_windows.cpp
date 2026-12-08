@@ -2440,6 +2440,18 @@ struct Maps {
   float ratio_red = 1.0f, ratio_blue = 1.0f;
 };
 
+// Slice9 stretches a square optics template to any glass size on the GPU. Rim optics depend
+// only on the distance to the nearest edge or corner, so corners are copied, the one-pixel
+// centre row and column are stretched along the edges, and nearest-neighbour sampling keeps the
+// traced values exact.
+struct Slice9 {
+  ID2D1Effect *crop[9] = {};
+  ID2D1Effect *place[9] = {};
+  ID2D1Effect *composite = nullptr;
+  ID2D1Image *source = nullptr;   // not owned
+  int32_t extent = -1, width = -1, height = -1;
+};
+
 }  // namespace liquid_glass
 
 struct LiquidGlass {
@@ -2459,8 +2471,12 @@ struct LiquidGlass {
   // Glass region in output coordinates, including the refraction margin, for poll filtering.
   RECT watched = {};
   POINT client_origin = {};           // client (0,0) in output coordinates
-  // Cached optics and effect graph.
-  liquid_glass::Maps maps;
+  // Cached optics: a square template stretched by nine-slice graphs for large glass, or an
+  // exact map for glass too small to slice; plus the main effect graph.
+  liquid_glass::Maps template_maps;
+  liquid_glass::Maps exact_maps;
+  liquid_glass::Slice9 displacement_slices;
+  liquid_glass::Slice9 lighting_slices;
   ID2D1Effect *crop = nullptr, *translate = nullptr, *border = nullptr, *blur = nullptr, *saturation = nullptr;
   ID2D1Effect *displace[3] = {};
   ID2D1Effect *channel[3] = {};
@@ -2512,8 +2528,8 @@ inline uint16_t to_half(float value) {
 // build_maps traces the optics for one glass size.
 //
 // Displacement: inside the rim band a vertical view ray is refracted by the convex bevel and
-// carried to the backplane (Snell); across the whole surface a gentle dome adds a slight lens
-// magnification toward the centre, so the backdrop under the glass is lensed, not only its edge.
+// carried to the backplane (Snell). The dome's gentle magnification across the whole surface is
+// applied by the backdrop transform instead, which keeps these maps independent of glass size.
 //
 // Lighting is premultiplied (c, a): a darkens what lies beneath and c adds light, so one bitmap
 // expresses both transmission loss and reflection. Light lost to Fresnel reflection dims the
@@ -2528,8 +2544,7 @@ HRESULT build_maps(ID2D1DeviceContext *context, Maps *maps, int32_t glass_width,
   const float half_x = glass_width * 0.5f, half_y = glass_height * 0.5f;
   const float r = std::min(radius, std::min(half_x, half_y));
   bezel = std::max(1.0f, std::min(bezel, std::min(half_x, half_y)));
-  const float rim_max = refraction_offset(0.002f, kIorBlue) * bezel;
-  const float max_offset = std::max(1.0f, rim_max + kMagnify * std::max(half_x, half_y));
+  const float max_offset = std::max(1.0f, refraction_offset(0.002f, kIorBlue) * bezel);
   // Dispersion is applied by scaling one map per channel; the ratio is taken mid-rim, where
   // the fringe is most visible.
   const float reference = refraction_offset(0.12f, kIorGreen);
@@ -2559,8 +2574,7 @@ HRESULT build_maps(ID2D1DeviceContext *context, Maps *maps, int32_t glass_width,
       const float sdf = rounded_rect_sdf(x, y, half_x, half_y, r);
       if (sdf >= 0.0f) continue;
       const size_t index = (static_cast<size_t>(py) * width + px) * 4;
-      // Dome magnification: sample slightly toward the centre everywhere inside the glass.
-      float vx = -kMagnify * x, vy = -kMagnify * y;
+      float vx = 0.0f, vy = 0.0f;
       const float inward = -sdf;
       if (inward < bezel) {
         float gx = rounded_rect_sdf(x + e, y, half_x, half_y, r) - rounded_rect_sdf(x - e, y, half_x, half_y, r);
@@ -2652,6 +2666,60 @@ HRESULT ensure_effects(ID2D1DeviceContext *context, LiquidGlass *glass) {
     glass->composite->SetInputEffect(c, glass->channel[c]);
   }
   return S_OK;
+}
+
+HRESULT ensure_slices(ID2D1DeviceContext *context, Slice9 *slices) {
+  if (slices->composite != nullptr) return S_OK;
+  HRESULT result = context->CreateEffect(CLSID_D2D1Composite, &slices->composite);
+  if (SUCCEEDED(result)) {
+    slices->composite->SetInputCount(9);
+    slices->composite->SetValue(D2D1_PROPERTY_PRECISION, D2D1_BUFFER_PRECISION_16BPC_FLOAT);
+  }
+  for (int i = 0; i < 9 && SUCCEEDED(result); ++i) {
+    result = context->CreateEffect(CLSID_D2D1Crop, &slices->crop[i]);
+    if (SUCCEEDED(result)) result = context->CreateEffect(CLSID_D2D12DAffineTransform, &slices->place[i]);
+    if (FAILED(result)) break;
+    slices->crop[i]->SetValue(D2D1_PROPERTY_PRECISION, D2D1_BUFFER_PRECISION_16BPC_FLOAT);
+    slices->place[i]->SetValue(D2D1_PROPERTY_PRECISION, D2D1_BUFFER_PRECISION_16BPC_FLOAT);
+    slices->place[i]->SetValue(D2D1_2DAFFINETRANSFORM_PROP_INTERPOLATION_MODE, D2D1_2DAFFINETRANSFORM_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+    slices->place[i]->SetValue(D2D1_2DAFFINETRANSFORM_PROP_BORDER_MODE, D2D1_BORDER_MODE_HARD);
+    slices->place[i]->SetInputEffect(0, slices->crop[i]);
+    slices->composite->SetInputEffect(i, slices->place[i]);
+  }
+  return result;
+}
+
+void release_slices(Slice9 *slices) {
+  for (int i = 0; i < 9; ++i) {
+    release_com(&slices->crop[i]);
+    release_com(&slices->place[i]);
+  }
+  release_com(&slices->composite);
+  slices->source = nullptr;
+  slices->extent = slices->width = slices->height = -1;
+}
+
+// configure_slices maps a (2*extent+1)-square template onto a width x height image.
+void configure_slices(Slice9 *slices, ID2D1Image *source, int32_t extent, int32_t width, int32_t height) {
+  if (slices->source == source && slices->extent == extent && slices->width == width && slices->height == height) return;
+  const float src[4] = {0.0f, static_cast<float>(extent), static_cast<float>(extent + 1), static_cast<float>(2 * extent + 1)};
+  const float dst_x[4] = {0.0f, static_cast<float>(extent), static_cast<float>(width - extent), static_cast<float>(width)};
+  const float dst_y[4] = {0.0f, static_cast<float>(extent), static_cast<float>(height - extent), static_cast<float>(height)};
+  for (int row = 0; row < 3; ++row) {
+    for (int col = 0; col < 3; ++col) {
+      const int i = row * 3 + col;
+      slices->crop[i]->SetInput(0, source);
+      slices->crop[i]->SetValue(D2D1_CROP_PROP_RECT, D2D1::Vector4F(src[col], src[row], src[col + 1], src[row + 1]));
+      const float sx = (dst_x[col + 1] - dst_x[col]) / (src[col + 1] - src[col]);
+      const float sy = (dst_y[row + 1] - dst_y[row]) / (src[row + 1] - src[row]);
+      const D2D1_MATRIX_3X2_F place = D2D1::Matrix3x2F::Translation(-src[col], -src[row]) * D2D1::Matrix3x2F::Scale(sx, sy) * D2D1::Matrix3x2F::Translation(dst_x[col], dst_y[row]);
+      slices->place[i]->SetValue(D2D1_2DAFFINETRANSFORM_PROP_TRANSFORM_MATRIX, place);
+    }
+  }
+  slices->source = source;
+  slices->extent = extent;
+  slices->width = width;
+  slices->height = height;
 }
 
 void release_backdrop(WoxRenderer *renderer, LiquidGlass *glass) {
@@ -2786,8 +2854,12 @@ static void destroy_liquid_glass(WoxRenderer *renderer) {
   LiquidGlass *glass = renderer->glass;
   if (glass == nullptr) return;
   liquid_glass::release_backdrop(renderer, glass);
-  release_com(&glass->maps.displacement);
-  release_com(&glass->maps.lighting);
+  release_com(&glass->template_maps.displacement);
+  release_com(&glass->template_maps.lighting);
+  release_com(&glass->exact_maps.displacement);
+  release_com(&glass->exact_maps.lighting);
+  liquid_glass::release_slices(&glass->displacement_slices);
+  liquid_glass::release_slices(&glass->lighting_slices);
   release_com(&glass->crop);
   release_com(&glass->translate);
   release_com(&glass->border);
@@ -2824,30 +2896,58 @@ extern "C" int32_t wox_renderer_liquid_glass(WoxRenderer *renderer, float x, flo
     const float sigma_px = std::max(0.0f, frost_sigma) * scale;
     strength = liquid_glass::clampf(strength, 0.0f, 3.0f);
     if (glass != nullptr && gw > 2 && gh > 2) {
-      // The margin covers the furthest refracted sample plus the blur kernel.
-      const float reach = (liquid_glass::refraction_offset(0.002f, liquid_glass::kIorBlue) * std::min(bezel_px, std::min(gw, gh) * 0.5f) +
-                           liquid_glass::kMagnify * std::max(gw, gh) * 0.5f) * strength;
-      const int32_t margin = static_cast<int32_t>(std::ceil(reach + 3.0f * sigma_px + 2.0f));
+      // Refraction and magnification only ever sample inward, so the margin covers just the
+      // frost kernel; it no longer depends on the glass size, which keeps the template reusable.
+      const int32_t margin = static_cast<int32_t>(std::ceil(3.0f * sigma_px)) + 2;
       HRESULT result = S_OK;
       if (liquid_glass::ensure_backdrop(renderer, glass, gx, gy, gw, gh, margin)) {
-        liquid_glass::Maps &maps = glass->maps;
-        if (maps.displacement == nullptr || maps.glass_width != gw || maps.glass_height != gh || maps.margin != margin || maps.radius != radius_px || maps.bezel != std::max(1.0f, std::min(bezel_px, std::min(gw, gh) * 0.5f))) {
-          result = liquid_glass::build_maps(renderer->d2d_context, &maps, gw, gh, radius_px, bezel_px, margin);
+        const float bezel_eff = std::max(1.0f, std::min(bezel_px, std::min(gw, gh) * 0.5f));
+        const float radius_eff = std::min(radius_px, std::min(gw, gh) * 0.5f);
+        const int32_t inner_extent = static_cast<int32_t>(std::ceil(std::max(radius_eff, bezel_eff))) + 2;
+        const int32_t template_glass = 2 * inner_extent + 1;
+        const bool sliced = gw >= template_glass && gh >= template_glass;
+        liquid_glass::Maps &maps = sliced ? glass->template_maps : glass->exact_maps;
+        const int32_t map_w = sliced ? template_glass : gw, map_h = sliced ? template_glass : gh;
+        if (maps.displacement == nullptr || maps.glass_width != map_w || maps.glass_height != map_h || maps.margin != margin || maps.radius != radius_eff || maps.bezel != bezel_eff) {
+          result = liquid_glass::build_maps(renderer->d2d_context, &maps, map_w, map_h, radius_eff, bezel_eff, margin);
         }
         if (SUCCEEDED(result)) result = liquid_glass::ensure_effects(renderer->d2d_context, glass);
+        ID2D1Image *displacement_map = maps.displacement;
+        ID2D1Image *lighting_map = maps.lighting;
+        if (SUCCEEDED(result) && sliced) {
+          result = liquid_glass::ensure_slices(renderer->d2d_context, &glass->displacement_slices);
+          if (SUCCEEDED(result)) result = liquid_glass::ensure_slices(renderer->d2d_context, &glass->lighting_slices);
+          if (SUCCEEDED(result)) {
+            const int32_t extent = inner_extent + margin;
+            liquid_glass::configure_slices(&glass->displacement_slices, maps.displacement, extent, gw + 2 * margin, gh + 2 * margin);
+            liquid_glass::configure_slices(&glass->lighting_slices, maps.lighting, extent, gw + 2 * margin, gh + 2 * margin);
+            ID2D1Image *output = nullptr;
+            glass->displacement_slices.composite->GetOutput(&output);
+            displacement_map = output;
+            output->Release();  // the effect keeps its output alive
+            glass->lighting_slices.composite->GetOutput(&output);
+            lighting_map = output;
+            output->Release();
+          }
+        }
         if (SUCCEEDED(result)) {
           const float left = static_cast<float>(glass->client_origin.x + gx - margin);
           const float top = static_cast<float>(glass->client_origin.y + gy - margin);
           const float region_w = static_cast<float>(gw + 2 * margin), region_h = static_cast<float>(gh + 2 * margin);
           glass->crop->SetInput(0, glass->desktop_bitmap);
           glass->crop->SetValue(D2D1_CROP_PROP_RECT, D2D1::Vector4F(left, top, left + region_w, top + region_h));
-          glass->translate->SetValue(D2D1_2DAFFINETRANSFORM_PROP_TRANSFORM_MATRIX, D2D1::Matrix3x2F::Translation(-left, -top));
+          // Into glass-local space, then the dome's magnification about the glass centre: each
+          // pixel samples the backdrop slightly closer to the centre, so the whole surface lenses.
+          const float cx = margin + gw * 0.5f, cy = margin + gh * 0.5f;
+          const float magnify = 1.0f / std::max(0.5f, 1.0f - liquid_glass::kMagnify * strength);
+          glass->translate->SetValue(D2D1_2DAFFINETRANSFORM_PROP_TRANSFORM_MATRIX,
+                                     D2D1::Matrix3x2F::Translation(-left - cx, -top - cy) * D2D1::Matrix3x2F::Scale(magnify, magnify) * D2D1::Matrix3x2F::Translation(cx, cy));
           glass->blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma_px);
           glass->saturation->SetValue(static_cast<UINT32>(0) /* D2D1_SATURATION_PROP_SATURATION */, liquid_glass::clampf(saturation, 0.0f, 2.0f));
           const float ratios[3] = {maps.ratio_red, 1.0f, maps.ratio_blue};
           const float gain = liquid_glass::clampf(brightness, 0.0f, 2.0f);
           for (int c = 0; c < 3; ++c) {
-            glass->displace[c]->SetInput(1, maps.displacement);
+            glass->displace[c]->SetInput(1, displacement_map);
             glass->displace[c]->SetValue(D2D1_DISPLACEMENTMAP_PROP_SCALE, 2.0f * maps.max_offset * strength * ratios[c]);
             // Keep one colour channel (with the brightness gain) and full alpha per pass.
             D2D1_MATRIX_5X4_F m = {};
@@ -2873,8 +2973,7 @@ extern "C" int32_t wox_renderer_liquid_glass(WoxRenderer *renderer, float x, flo
               renderer->brush->SetColor(make_color(tint_red, tint_green, tint_blue, tint_alpha));
               renderer->d2d_context->FillRectangle(bounds, renderer->brush);
             }
-            const D2D1_RECT_F light_rect = D2D1::RectF(origin.x, origin.y, origin.x + region_w, origin.y + region_h);
-            renderer->d2d_context->DrawBitmap(maps.lighting, &light_rect, 1.0f, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, nullptr);
+            renderer->d2d_context->DrawImage(lighting_map, &origin, nullptr, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_OVER);
             renderer->d2d_context->PopLayer();
             renderer->d2d_context->SetTransform(transform);
             shape->Release();
@@ -2951,7 +3050,7 @@ extern "C" int32_t wox_renderer_liquid_glass_poll(WoxRenderer *renderer, int32_t
   glass->duplication->ReleaseFrame();
   if (!any) return 0;
   // Refraction pulls samples from up to the margin away, so widen the repaint by that much.
-  const int32_t margin = glass->maps.margin;
+  const int32_t margin = std::max(glass->template_maps.margin, glass->exact_maps.margin);
   *x = changed.left - glass->client_origin.x - margin;
   *y = changed.top - glass->client_origin.y - margin;
   *width = (changed.right - changed.left) + 2 * margin;
@@ -2994,11 +3093,11 @@ extern "C" int32_t wox_renderer_test_liquid_glass_backdrop(WoxRenderer *renderer
 
 namespace visibility {
 
-constexpr double kEnterDuration = 0.45;    // spring settle time; opacity and blur finish earlier
-constexpr double kEnterFade = 0.17;
-constexpr double kExitDuration = 0.15;
-constexpr float kEnterScale = 0.92f;       // spring start
-constexpr float kExitScale = 0.95f;
+constexpr double kEnterDuration = 0.42;    // spring and jiggle settle time; opacity and blur finish earlier
+constexpr double kEnterFade = 0.15;
+constexpr double kExitDuration = 0.13;
+constexpr float kEnterScale = 0.90f;       // spring start
+constexpr float kExitScale = 0.93f;
 // Peak defocus, in logical px of Gaussian standard deviation. Kept small: the window cannot draw
 // past its own bounds, so a wide blur would be clipped into a visible smeared box.
 constexpr float kEnterBlur = 12.0f;
@@ -3006,7 +3105,14 @@ constexpr float kExitBlur = 8.0f;
 // Underdamped spring: damping 0.55 overshoots ~1% (about 6px on a 560px launcher) and settles
 // well inside kEnterDuration, which reads as a soft bounce rather than a wobble.
 constexpr double kSpringDamping = 0.55;
-constexpr double kSpringFrequency = 22.0;  // rad/s
+constexpr double kSpringFrequency = 25.0;  // rad/s
+// Jiggle: a faster, lightly damped secondary spring wobbles width against height (volume
+// preserving, like jelly) on top of the main spring. Kept to ~1.2% of width so it reads as
+// a living surface, not a wobble: two or three visible rebounds that are gone in ~0.35s.
+constexpr double kJiggleAmplitude = 0.012;
+constexpr double kJiggleFrequency = 34.0;  // rad/s (~5.4 Hz)
+constexpr double kJiggleDamping = 0.30;
+constexpr double kJiggleAspect = 1.4;      // the height leg moves a little more than the width
 
 inline double clamp01(double value) { return value < 0.0 ? 0.0 : (value > 1.0 ? 1.0 : value); }
 
@@ -3032,6 +3138,16 @@ inline double enter_scale(double t) {
   const double offset = envelope * (std::cos(omega_d * t) + zeta * omega / omega_d * std::sin(omega_d * t));
   return 1.0 - (1.0 - kEnterScale) * offset;
 }
+
+// jiggle(t) starts at rest (no jump on the first frame), rings briefly and decays.
+inline double jiggle(double t) {
+  if (t <= 0.0) return 0.0;
+  const double omega_d = kJiggleFrequency * std::sqrt(1.0 - kJiggleDamping * kJiggleDamping);
+  return kJiggleAmplitude * std::exp(-kJiggleDamping * kJiggleFrequency * t) * std::sin(omega_d * t);
+}
+
+inline double enter_scale_x(double t) { return enter_scale(t) * (1.0 - jiggle(t)); }
+inline double enter_scale_y(double t) { return enter_scale(t) * (1.0 + kJiggleAspect * jiggle(t)); }
 
 inline double exit_opacity(double t) {
   const double u = clamp01(t / kExitDuration);
@@ -3115,8 +3231,8 @@ extern "C" int32_t wox_renderer_visibility_prepare(WoxRenderer *renderer, float 
   if (SUCCEEDED(result)) result = visibility::attach(renderer, center_x, center_y);
   const double t = start_offset;
   if (SUCCEEDED(result)) result = renderer->visibility_group->SetOpacity(static_cast<float>(visibility::enter_opacity(t)));
-  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleX(static_cast<float>(visibility::enter_scale(t)));
-  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleY(static_cast<float>(visibility::enter_scale(t)));
+  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleX(static_cast<float>(visibility::enter_scale_x(t)));
+  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleY(static_cast<float>(visibility::enter_scale_y(t)));
   if (SUCCEEDED(result) && renderer->visibility_blur != nullptr) result = renderer->visibility_blur->SetStandardDeviation(static_cast<float>(visibility::enter_blur(t, blur_scale)));
   if (SUCCEEDED(result)) result = renderer->composition_device->Commit();
   return result;
@@ -3132,13 +3248,14 @@ extern "C" int32_t wox_renderer_visibility_animate(WoxRenderer *renderer, int32_
   if (FAILED(result)) return result;
   IDCompositionDevice *device = renderer->composition_device;
   const double scale_blur = blur_scale;
-  IDCompositionAnimation *opacity = nullptr, *scale = nullptr, *blur = nullptr;
+  IDCompositionAnimation *opacity = nullptr, *scale = nullptr, *scale_y = nullptr, *blur = nullptr;
   double end = 0.0;
   if (entering != 0) {
     const double start = std::min(static_cast<double>(start_offset), visibility::kEnterDuration);
     end = visibility::kEnterDuration;
     result = visibility::build_animation(device, visibility::enter_opacity, std::min(start, visibility::kEnterFade), visibility::kEnterFade, 4, &opacity);
-    if (SUCCEEDED(result)) result = visibility::build_animation(device, visibility::enter_scale, start, end, 14, &scale);
+    if (SUCCEEDED(result)) result = visibility::build_animation(device, visibility::enter_scale_x, start, end, 20, &scale);
+    if (SUCCEEDED(result)) result = visibility::build_animation(device, visibility::enter_scale_y, start, end, 20, &scale_y);
     if (SUCCEEDED(result) && renderer->visibility_blur != nullptr) {
       result = visibility::build_animation(device, [scale_blur](double t) { return visibility::enter_blur(t, scale_blur); }, start, end, 14, &blur);
     }
@@ -3153,11 +3270,12 @@ extern "C" int32_t wox_renderer_visibility_animate(WoxRenderer *renderer, int32_
   }
   if (SUCCEEDED(result)) result = renderer->visibility_group->SetOpacity(opacity);
   if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleX(scale);
-  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleY(scale);
+  if (SUCCEEDED(result)) result = renderer->visibility_scale->SetScaleY(scale_y != nullptr ? scale_y : scale);
   if (SUCCEEDED(result) && blur != nullptr) result = renderer->visibility_blur->SetStandardDeviation(blur);
   if (SUCCEEDED(result)) result = device->Commit();
   release_com(&opacity);
   release_com(&scale);
+  release_com(&scale_y);
   release_com(&blur);
   if (SUCCEEDED(result)) *duration = static_cast<float>(end);
   return result;

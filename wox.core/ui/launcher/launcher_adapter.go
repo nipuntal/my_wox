@@ -221,7 +221,9 @@ func (a *App) snapshot() viewSnapshot {
 	}
 }
 
-func (a *App) buildLauncher(frame woxui.FrameInfo) woxwidget.Widget {
+// buildLauncherAt lays the launcher out for one frame size; buildLauncher (liquid_resize.go)
+// calls it at the spring-driven surface height.
+func (a *App) buildLauncherAt(frame woxui.FrameInfo) woxwidget.Widget {
 	snapshotStart := time.Now()
 	snapshot := a.snapshot()
 	if a.host != nil {
@@ -340,9 +342,14 @@ func (a *App) buildLauncher(frame woxui.FrameInfo) woxwidget.Widget {
 		nativePreviewOcclusion.Y += contentBounds.Y
 	}
 	a.nativeFile.requestNativeFilePreviewOcclusion(nativePreviewOcclusion)
+	if a.liquid.edgeFade > 0 && content != nil {
+		// Rows emerge softly from the moving edge instead of being cut by it.
+		content = woxwidget.FadeEdges{Bottom: a.liquid.edgeFade, Child: content}
+	}
 	launcher := launcherview.LauncherView(launcherview.LauncherViewProps{
 		Width: frame.Size.Width, Height: frame.Size.Height, TitleBar: titleBar, Header: header, Refinements: refinements, Content: content, Footer: footer, FooterOverlay: footerOverlay,
-		QueryAtBottom: snapshot.show.QueryBoxAtBottom, Floating: floating, Overlay: overlay, Theme: snapshot.palette.componentTheme(),
+		SurfaceSqueeze: a.liquid.squeeze,
+		QueryAtBottom:  snapshot.show.QueryBoxAtBottom, Floating: floating, Overlay: overlay, Theme: snapshot.palette.componentTheme(),
 		PreviewOnly: previewOnly, BorderWidth: snapshot.palette.appPadding.Top, OnDragStart: func() {
 			if err := a.window.StartDragging(); err != nil {
 				util.GetLogger().Warn(a.lifecycleCtx, "start preview-only window drag failed: "+diagnostic.ErrorKind(err))
@@ -498,13 +505,14 @@ func (a *App) buildHeader(snapshot viewSnapshot, width, height, queryLineHeight,
 	queryLineCount := launcherQueryLineCount(snapshot.editing.Text)
 	queryBoxHeight := snapshot.densityMetrics.queryBoxHeightForText(snapshot.editing.Text, queryLineHeight)
 	queryEditorHeight := queryLineHeight + snapshot.densityMetrics.scaled(4) + float32(queryLineCount-1)*queryLineHeight
-	queryLeftPadding := snapshot.densityMetrics.scaled(8)
+	// Pill-shaped query box: keep text and the trailing accessory clear of the rounded ends.
+	queryLeftPadding := snapshot.densityMetrics.scaled(launcherview.QueryBoxPaddingLeft)
 	if snapshot.palette.QueryBoxPaddingLeft != nil {
 		queryLeftPadding = float32(max(0, *snapshot.palette.QueryBoxPaddingLeft))
 	}
 	accessoryGap := snapshot.densityMetrics.scaled(12)
 	horizontalPadding := snapshot.palette.appPadding.Left + snapshot.palette.appPadding.Right
-	contentWidth := max(float32(0), width-horizontalPadding-queryLeftPadding-snapshot.densityMetrics.scaled(6))
+	contentWidth := max(float32(0), width-horizontalPadding-queryLeftPadding-snapshot.densityMetrics.scaled(launcherview.QueryBoxPaddingRight))
 	queryWidth := contentWidth
 	attentionWidth := float32(0)
 	if snapshot.attentionVisible {

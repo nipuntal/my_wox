@@ -42,6 +42,9 @@ type LauncherViewProps struct {
 	PreviewOnly   bool
 	BorderWidth   float32
 	OnDragStart   func()
+	// SurfaceSqueeze narrows the window surface by this much on each side while it flows, the
+	// horizontal give of a liquid stretching vertically. Content keeps its layout.
+	SurfaceSqueeze float32
 }
 
 // BorderDragMoveArea exposes only the reserved outer chrome as logical drag regions.
@@ -202,6 +205,12 @@ func LauncherView(props LauncherViewProps) woxwidget.Widget {
 	}
 	window := woxwidget.Widget(woxwidget.Container{Width: props.Width, Height: props.Height, Color: props.Theme.Background, Surface: props.Theme.Surfaces.Get("App"), Radius: radius, Child: body,
 		Floating: props.Theme.AppMaterial != nil, Material: props.Theme.AppMaterial})
+	if squeeze := min(props.SurfaceSqueeze, props.Width/4); squeeze > 0 {
+		// Paint the surface narrower and the content over it, in the same order as above.
+		surface := woxwidget.Container{Width: props.Width - 2*squeeze, Height: props.Height, Color: props.Theme.Background, Surface: props.Theme.Surfaces.Get("App"), Radius: min(radius, (props.Width-2*squeeze)/2),
+			Floating: props.Theme.AppMaterial != nil, Material: props.Theme.AppMaterial}
+		window = woxwidget.Stack{Width: props.Width, Height: props.Height, Children: []woxwidget.StackChild{{Left: squeeze, Child: surface}, {Child: body}}}
+	}
 	dragInsets := woxwidget.Insets{Top: contentBounds.Y, Left: contentBounds.X, Right: max(0, windowWidth-contentBounds.X-contentBounds.Width), Bottom: max(0, windowHeight-contentBounds.Y-contentBounds.Height)}
 	if props.PreviewOnly {
 		border := min(max(0, props.BorderWidth), min(windowWidth, windowHeight)/2)

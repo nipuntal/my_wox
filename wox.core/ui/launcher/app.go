@@ -499,6 +499,8 @@ type App struct {
 	host   *woxwidget.Host
 	// requestedWindowBounds also tracks resizes that GTK has not applied yet.
 	requestedWindowBounds woxui.Rect
+	// liquid drives the spring-animated surface height between window resizes.
+	liquid liquidResizeState
 
 	visible             bool
 	cancelIdleImageTrim context.CancelFunc
@@ -1807,6 +1809,9 @@ func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
 	}
 	if params.QueryBoxAtBottom {
 		a.bottomAnchorY = nextAnchor
+	}
+	if sameDisplay && a.liquidApplyBounds(params, current, target, targetDisplay) {
+		return nil
 	}
 	// GTK can still report the old size while a shrink is queued. Record the
 	// replacement before SetBounds, which may synchronously render another frame.

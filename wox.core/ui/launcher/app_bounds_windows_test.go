@@ -133,7 +133,8 @@ func TestLauncherSingleResultFitsAtDisplayScale(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			app.buildLauncher(woxui.FrameInfo{Size: woxui.Size{Width: bounds.Width, Height: bounds.Height}, Scale: scale})
+			// Measure the layout at the window size directly; buildLauncher wraps it in the liquid spring.
+			app.buildLauncherAt(woxui.FrameInfo{Size: woxui.Size{Width: bounds.Width, Height: bounds.Height}, Scale: scale})
 			scroll := app.resultList.resultScroll
 			if scroll.content == 0 || scroll.maxOffset() > 0 {
 				return fmt.Errorf("display %q at %.2f: one result overflows: height=%v, scroll=%+v", display.ID, scale, bounds.Height, scroll)
