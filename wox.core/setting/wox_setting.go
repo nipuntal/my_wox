@@ -461,7 +461,7 @@ func NewWoxSetting(store *WoxSettingStore) *WoxSetting {
 	}
 
 	return &WoxSetting{
-		MainHotkey:                NewPlatformValue(store, "MainHotkey", "alt+space", "cmd+space", "ctrl+space"),
+		MainHotkey:                NewPlatformValue(store, "MainHotkey", "win+space", "cmd+space", "ctrl+space"),
 		SelectionHotkey:           NewPlatformValue(store, "SelectionHotkey", "win+alt+space", "command+option+space", "ctrl+shift+j"),
 		RefinementHotkey:          NewPlatformValue(store, "RefinementHotkey", "ctrl+f", "command+f", "ctrl+f"),
 		ActionPanelHotkey:         NewPlatformValue(store, "ActionPanelHotkey", DefaultActionPanelHotkeyWindows, DefaultActionPanelHotkeyMac, DefaultActionPanelHotkeyLinux),
@@ -475,7 +475,7 @@ func NewWoxSetting(store *WoxSettingStore) *WoxSetting {
 		UsePinYin:            NewWoxSettingValue(store, "UsePinYin", usePinYin),
 		SwitchInputMethodABC: NewWoxSettingValue(store, "SwitchInputMethodABC", false),
 		ShowTray:             NewWoxSettingValue(store, "ShowTray", true),
-		HideOnLostFocus:      NewWoxSettingValue(store, "HideOnLostFocus", false),
+		HideOnLostFocus:      NewWoxSettingValue(store, "HideOnLostFocus", true),
 		HideOnStart:          NewWoxSettingValue(store, "HideOnStart", false),
 		OnboardingFinished:   NewWoxSettingValue(store, "OnboardingFinished", false),
 		LangCode: NewWoxSettingValueWithValidator(store, "LangCode", defaultLangCode, func(code i18n.LangCode) bool {
@@ -485,7 +485,7 @@ func NewWoxSetting(store *WoxSettingStore) *WoxSetting {
 		StartPage:                          NewWoxSettingValue(store, "StartPage", StartPageMRU),
 		ShowPosition:                       NewWoxSettingValue(store, "ShowPosition", PositionTypeMouseScreen),
 		ShowDisplay:                        NewLocalWoxSettingValue(store, "ShowDisplay", ShowDisplayTarget{}),
-		AppWidth:                           NewWoxSettingValue(store, "AppWidth", 490),
+		AppWidth:                           NewWoxSettingValue(store, "AppWidth", 560),
 		MaxResultCount:                     NewWoxSettingValue(store, "MaxResultCount", 8),
 		UiDensity:                          NewWoxSettingValueWithValidator(store, "UiDensity", UiDensityCompact, IsValidUiDensity),
 		ThemeId:                            NewWoxSettingValue(store, "ThemeId", DefaultThemeId),

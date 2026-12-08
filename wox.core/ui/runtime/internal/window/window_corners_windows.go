@@ -131,9 +131,15 @@ func (w *platformWindow) applyCornerRadius() error {
 	if width <= 0 || height <= 0 {
 		return nil
 	}
-	diameter := windowCornerDiameter(*w.customCornerRadius, w.scale, width, height)
+	// The launcher paints its own anti-aliased squircle silhouette. Both native clips (the
+	// aliased GDI region and the composition clip) are circular, and a circle of the full
+	// radius runs exactly along the squircle's middle arc, so it would shave off the
+	// anti-aliased fringe and leave stair-stepped corners. A rounded rectangle with half the
+	// radius always contains the squircle, so the clips only trim the transparent corners.
+	clipRadius := max(float32(0), *w.customCornerRadius) * 0.5
+	diameter := windowCornerDiameter(clipRadius, w.scale, width, height)
 	if w.renderer != nil {
-		physicalRadius := max(float32(0), *w.customCornerRadius) * w.scale
+		physicalRadius := clipRadius * w.scale
 		if err := w.renderer.setCornerRadius(&physicalRadius); err != nil {
 			return err
 		}

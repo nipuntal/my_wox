@@ -2,7 +2,7 @@ package component
 
 // Launcher typography uses density-scaled base sizes shared with Flutter's interface metrics.
 const (
-	QueryFontSize          = float32(28)
+	QueryFontSize          = float32(22)
 	GlanceFontSize         = float32(15)
 	AttentionBadgeFontSize = float32(15)
 	ResultTitleFontSize    = float32(15)
