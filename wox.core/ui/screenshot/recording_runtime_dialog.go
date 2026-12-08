@@ -3,7 +3,6 @@ package screenshot
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"wox/util/diagnostic"
 
 	woxcomponent "wox/ui/launcher/component"
@@ -52,9 +51,6 @@ func (dialog *recordingRuntimeDialog) open() error {
 		manager = NewWindowManager()
 	}
 	role := WindowRoleUtility
-	if runtime.GOOS == "darwin" {
-		role = WindowRoleScreenshot
-	}
 	size := Size{Width: options.Theme.Scaled(460), Height: options.Theme.Scaled(264)}
 	dialog.host = woxwidget.NewHost(dialog.build)
 	managed, _, err := manager.Open("wox.screenshot.recording.runtime", WindowOptions{

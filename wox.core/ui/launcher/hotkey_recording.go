@@ -3,7 +3,6 @@ package launcher
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -62,16 +61,7 @@ func (c *hotkeyRecordingController) startHotkeyRecording(idPrefix string, target
 	if len(allowedKinds) == 0 {
 		allowedKinds = defaultHotkeyRecordingKinds
 	}
-	if runtime.GOOS == "linux" && !keyboard.SupportsStandaloneHold(keyboard.KeyDelete) {
-		filtered := make([]string, 0, len(allowedKinds))
-		for _, kind := range allowedKinds {
-			if kind != "holdKey" {
-				filtered = append(filtered, kind)
-			}
-		}
-		allowedKinds = filtered
-	}
-	if runtime.GOOS == "windows" && persistKey == "MainHotkey" {
+	if persistKey == "MainHotkey" {
 		allowedKinds = append(append([]string{}, allowedKinds...), "pressModifier")
 	}
 	allowed := make(map[string]bool, len(allowedKinds))
@@ -115,7 +105,7 @@ func (c *hotkeyRecordingController) startHotkeyRecording(idPrefix string, target
 					state.raw = capability.RawRecorderAvailable
 					state.fallback = containsString(capability.FallbackAllowedKinds, "normalCombo")
 					state.ready = true
-					state.hint = c.hotkeyRecordingHint(recordableHotkeyKinds(allowedKinds, capability), runtime.GOOS == "windows" && persistKey == "MainHotkey")
+					state.hint = c.hotkeyRecordingHint(recordableHotkeyKinds(allowedKinds, capability), persistKey == "MainHotkey")
 					state.status = state.hint
 					state.statusError = false
 					if !state.raw && !state.fallback {
@@ -593,18 +583,10 @@ func fallbackHotkeyString(event woxui.KeyEvent) string {
 		parts = append(parts, "shift")
 	}
 	if event.Modifiers&woxui.KeyModifierAlt != 0 {
-		if runtime.GOOS == "darwin" {
-			parts = append(parts, "option")
-		} else {
-			parts = append(parts, "alt")
-		}
+		parts = append(parts, "alt")
 	}
 	if event.Modifiers&woxui.KeyModifierMeta != 0 {
-		if runtime.GOOS == "darwin" {
-			parts = append(parts, "cmd")
-		} else {
-			parts = append(parts, "win")
-		}
+		parts = append(parts, "win")
 	}
 	key := string(event.Key)
 	switch event.Key {

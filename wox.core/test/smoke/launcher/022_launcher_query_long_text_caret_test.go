@@ -5,7 +5,6 @@ package query
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"testing"
 
 	"wox/test/automationdriver"
@@ -39,9 +38,6 @@ func Test022LauncherQueryLongTextCaret(t *testing.T) {
 			t.Fatalf("prepare overflowing clipboard text: %v", err)
 		}
 		modifier := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierMeta
-		}
 		handled, err := client.PressKeyHandled(ctx, woxui.Key("v"), modifier)
 		if err != nil {
 			t.Fatalf("paste overflowing query text: %v", err)

@@ -138,24 +138,13 @@ func normalizeHotkeyForPlatform(hotkey string) string {
 	// Define platform-specific modifier mappings
 	var modifierMappings map[string]string
 
-	if util.IsMacOS() {
-		// On macOS: convert Windows/Linux style to macOS style
-		modifierMappings = map[string]string{
-			"win":     "cmd",
-			"windows": "cmd",
-			"ctrl":    "control", // Keep ctrl as control on macOS
-			"control": "control", // Keep explicit control as-is
-			"alt":     "option",
-		}
-	} else {
-		// On Windows/Linux: convert macOS style to Windows/Linux style
-		modifierMappings = map[string]string{
-			"cmd":     "win", // Map cmd to win key on Windows/Linux
-			"command": "win",
-			"option":  "alt",
-			"control": "ctrl", // Keep control as ctrl
-			"ctrl":    "ctrl", // Keep ctrl as-is
-		}
+	// On Windows/Linux: convert macOS style to Windows/Linux style
+	modifierMappings = map[string]string{
+		"cmd":     "win", // Map cmd to win key on Windows/Linux
+		"command": "win",
+		"option":  "alt",
+		"control": "ctrl", // Keep control as ctrl
+		"ctrl":    "ctrl", // Keep ctrl as-is
 	}
 
 	// Split hotkey into parts and process each modifier

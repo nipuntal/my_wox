@@ -1,7 +1,6 @@
 package component
 
 import (
-	"runtime"
 	"strings"
 
 	ui "wox/ui/runtime"
@@ -30,9 +29,6 @@ func RecordedHotkey(event ui.KeyEvent) string {
 	}
 	if event.Modifiers&ui.KeyModifierMeta != 0 {
 		modifier := "super"
-		if runtime.GOOS == "darwin" {
-			modifier = "cmd"
-		}
 		parts = append(parts, modifier)
 	}
 	value := strings.Join(append(parts, key), "+")

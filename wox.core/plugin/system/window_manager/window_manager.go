@@ -14,7 +14,6 @@ import (
 	"wox/i18n"
 	"wox/plugin"
 	"wox/setting/definition"
-	"wox/util"
 	"wox/util/diagnostic"
 	"wox/util/window"
 )
@@ -183,27 +182,17 @@ func (p *WindowManagerPlugin) GetMetadata() plugin.Metadata {
 			},
 		},
 	}
-	if util.IsHyprlandSession() {
-		metadata.SupportedOS = append(metadata.SupportedOS, "Linux")
-		metadata.SettingDefinitions = nil
-	}
 	return metadata
 }
 
 func (p *WindowManagerPlugin) Init(ctx context.Context, initParams plugin.InitParams) {
 	p.api = initParams.API
 	p.restore = make(map[string]window.WindowRect)
-	if util.IsHyprlandSession() {
-		hyprlandWorkspaceIDs(ctx)
-	}
 	p.api.OnMRURestore(ctx, p.handleMRURestore)
 }
 
 // Query lists available window layout commands or returns the explicitly parsed command.
 func (p *WindowManagerPlugin) Query(ctx context.Context, query plugin.Query) plugin.QueryResponse {
-	if util.IsHyprlandSession() {
-		return p.queryHyprlandWindows(ctx, query)
-	}
 	if strings.EqualFold(query.Command, windowManagerCommandGroup) {
 		return p.queryWindowGroups(ctx, query)
 	}
@@ -420,12 +409,6 @@ func (p *WindowManagerPlugin) applyCommand(ctx context.Context, command windowMa
 
 	p.api.HideApp(ctx)
 	time.Sleep(120 * time.Millisecond)
-	if util.IsHyprlandSession() {
-		if err := applyHyprlandWindowCommand(ctx, command, env); err != nil {
-			p.notifyFailure(ctx, err)
-		}
-		return
-	}
 
 	managedWindow, err := window.GetManagedWindow(env.ActiveWindowId, env.ActiveWindowPid, env.ActiveWindowTitle)
 	if err != nil {

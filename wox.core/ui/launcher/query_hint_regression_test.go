@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"context"
-	"runtime"
 	"testing"
 	"wox/common"
 	"wox/plugin"
@@ -194,9 +193,6 @@ func TestClearQueryScopeIsUndoable(t *testing.T) {
 // Exercise the real resolver, editor, navigation and ghost rendering together across context types.
 func TestQueryHintRegressionFlows(t *testing.T) {
 	wordModifier := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		wordModifier = woxui.KeyModifierAlt
-	}
 	for _, prefix := range []string{"g", "set volume", "gh find"} {
 		for _, deletion := range []struct {
 			name string

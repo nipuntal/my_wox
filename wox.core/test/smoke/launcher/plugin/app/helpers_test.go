@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -55,25 +54,13 @@ func smokeAppFixtureDirectory(t *testing.T) string {
 // a console that is already running and would never write the marker.
 func createSmokeAppFixture(t *testing.T, dir, marker string) {
 	t.Helper()
-	switch runtime.GOOS {
-	case "windows", "linux", "darwin":
-	default:
-		t.Skip("app directory launch smoke supports Windows, macOS, and Linux")
-	}
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove previous app smoke fixture: %v", err)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("create app smoke fixture: %v", err)
 	}
-	switch runtime.GOOS {
-	case "windows":
-		createWindowsSmokeApp(t, dir, marker)
-	case "linux":
-		createLinuxSmokeApp(t, dir, marker)
-	case "darwin":
-		createDarwinSmokeApp(t, dir, marker)
-	}
+	createWindowsSmokeApp(t, dir, marker)
 }
 
 func createWindowsSmokeApp(t *testing.T, dir, marker string) {
@@ -107,54 +94,6 @@ func createWindowsSmokeApp(t *testing.T, dir, marker string) {
 	if !pathsEqual(target, commandPath) {
 		t.Fatalf("shortcut target = %q, want %q", target, commandPath)
 	}
-}
-
-func createLinuxSmokeApp(t *testing.T, dir, marker string) {
-	t.Helper()
-	scriptPath := filepath.Join(dir, "launch.sh")
-	writeExecutable(t, scriptPath, "#!/bin/sh\nprintf '%s\\n' '"+smokeAppMarkerText+"' > "+shellSingleQuote(marker)+"\n")
-	desktopPath := filepath.Join(dir, smokeAppName+".desktop")
-	desktop := "[Desktop Entry]\nType=Application\nName=" + smokeAppName + "\nExec=" + shellDoubleQuote(scriptPath) + "\nTerminal=false\n"
-	writeExecutable(t, desktopPath, desktop)
-	// gio launch refuses an untrusted desktop file. The product launches through gio.
-	_ = exec.Command("gio", "set", desktopPath, "metadata::trusted", "true").Run()
-}
-
-func createDarwinSmokeApp(t *testing.T, dir, marker string) {
-	t.Helper()
-	bundlePath := filepath.Join(dir, smokeAppName+".app")
-	contentsPath := filepath.Join(bundlePath, "Contents")
-	macOSPath := filepath.Join(contentsPath, "MacOS")
-	if err := os.MkdirAll(macOSPath, 0o755); err != nil {
-		t.Fatalf("create app bundle: %v", err)
-	}
-	plist := fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>CFBundleDisplayName</key>
-	<string>%s</string>
-	<key>CFBundleName</key>
-	<string>%s</string>
-	<key>CFBundleExecutable</key>
-	<string>%s</string>
-	<key>CFBundleIdentifier</key>
-	<string>com.wox.smoke.%s</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleVersion</key>
-	<string>1</string>
-	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-</dict>
-</plist>
-`, smokeAppName, smokeAppName, smokeAppName, smokeAppName)
-	if err := os.WriteFile(filepath.Join(contentsPath, "Info.plist"), []byte(plist), 0o644); err != nil {
-		t.Fatalf("write app bundle Info.plist: %v", err)
-	}
-	writeExecutable(t, filepath.Join(macOSPath, smokeAppName), "#!/bin/sh\nprintf '%s\\n' '"+smokeAppMarkerText+"' > "+shellSingleQuote(marker)+"\n")
 }
 
 func writeExecutable(t *testing.T, path, content string) {
@@ -456,19 +395,14 @@ func tableRowByCell(snapshot woxwidget.AutomationSnapshot, fieldID string, colum
 func pathsEqual(left, right string) bool {
 	left = filepath.Clean(strings.TrimSpace(left))
 	right = filepath.Clean(strings.TrimSpace(right))
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(left, right)
-	}
-	return left == right
+	return strings.EqualFold(left, right)
 }
 
 func pathTextHasDirectory(value, dir string) bool {
 	value = filepath.ToSlash(value)
 	dir = filepath.ToSlash(filepath.Clean(dir))
-	if runtime.GOOS == "windows" {
-		value = strings.ToLower(value)
-		dir = strings.ToLower(dir)
-	}
+	value = strings.ToLower(value)
+	dir = strings.ToLower(dir)
 	return value == dir || strings.HasPrefix(value, dir+"/")
 }
 

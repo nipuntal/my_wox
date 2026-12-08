@@ -30,7 +30,6 @@ import (
 	"wox/setting"
 	"wox/supervisor"
 	"wox/ui/contract"
-	"wox/ui/omarchytheme"
 	"wox/ui/pluginwindow"
 	woxui "wox/ui/runtime"
 	"wox/updater"
@@ -45,7 +44,6 @@ import (
 	"wox/util/keyboard"
 	"wox/util/osvariant"
 	"wox/util/overlay/confettioverlay"
-	"wox/util/permission"
 	"wox/util/processmemory"
 	"wox/util/screen"
 	"wox/util/selection"
@@ -96,8 +94,6 @@ type Manager struct {
 	exitOnce           sync.Once
 	hyprlandToggleMu   sync.Mutex
 	hyprlandToggleLast time.Time
-	omarchyReloadMu    sync.Mutex
-	omarchyReloadTimer *time.Timer
 	hiddenTrimMu       sync.Mutex
 	cancelHiddenTrim   context.CancelFunc
 
@@ -358,15 +354,6 @@ func (m *Manager) Start(ctx context.Context) error {
 		m.invalidateResolvedTheme(theme.ThemeId)
 	}
 
-	// Omarchy Auto is registered only on Omarchy, before theme file watches start,
-	// so a user file cannot replace this system theme id.
-	m.loadOmarchyAutoTheme(ctx)
-	if omarchytheme.Available() {
-		util.Go(ctx, "watch omarchy theme", func() {
-			m.watchOmarchyTheme(ctx)
-		})
-	}
-
 	// Dropping a JSON into the user theme directory loads it without a restart,
 	// matching single-file plugin discovery. Built-in JSON is watched only in
 	// dev so editing resource/themes hot-reloads the active system theme.
@@ -456,10 +443,6 @@ func (m *Manager) handleMainHotkeyTrigger(combineKey string) {
 func (m *Manager) handleSelectionHotkeyTrigger(combineKey string) {
 	triggerCtx := util.NewTraceContext()
 	logger.Info(triggerCtx, fmt.Sprintf("selection hotkey callback received: recordingActive=%t", m.isHotkeyRecordingActive()))
-	if !selection.SupportsSelectionQuery() {
-		logger.Info(triggerCtx, "selection hotkey ignored: selection capture is unavailable on this desktop")
-		return
-	}
 	if m.recordHotkeyIfRecording(triggerCtx, combineKey) {
 		return
 	}
@@ -525,10 +508,6 @@ func (m *Manager) applyResultBindings(ctx context.Context, bindings []setting.Re
 // QuerySelection captures the current text selection and opens a Wox query for it.
 func (m *Manager) QuerySelection(ctx context.Context) {
 	newCtx := util.NewTraceContext()
-	if !selection.SupportsSelectionQuery() {
-		logger.Info(newCtx, "skip selection query: selection capture is unavailable on this desktop")
-		return
-	}
 
 	start := util.GetSystemTimestamp()
 	selectionResult, err := selection.GetSelected(newCtx)
@@ -665,18 +644,6 @@ func (m *Manager) registerWoxHotkeys(ctx context.Context, config corehotkey.WoxC
 	}
 	m.syncMainHotkeyToolbarWarning(ctx, mainHotkey, err)
 	return err
-}
-
-// showCapsLockPermissionToast points users to the same authorization flow as onboarding.
-func (m *Manager) showCapsLockPermissionToast(ctx context.Context) {
-	m.ui.ShowToast(ctx, common.ToastMsg{
-		Text:           i18n.GetI18nManager().TranslateWox(ctx, "i18n:ui_hotkey_caps_lock_permission_required"),
-		Icon:           icons.Get(icons.StatusWarning).String(),
-		DisplaySeconds: 8,
-		Action: &common.ToastAction{Name: "i18n:plugin_sys_open_system_settings", Action: func(ctx context.Context) {
-			m.ui.OpenMacOSPermissionFlow(ctx, string(permission.MacOSPermissionAccessibility))
-		}},
-	})
 }
 
 // notifyResultHotkeyRegistrationFailure links the warning to the relevant settings table.
@@ -976,19 +943,13 @@ func (m *Manager) UpdateServerPort(port int) {
 func (m *Manager) GetCurrentTheme(ctx context.Context) common.Theme {
 	woxSetting := setting.GetSettingManager().GetWoxSetting(ctx)
 	themeID := woxSetting.ThemeId.Get()
-	if v, ok := m.themes.Load(themeID); ok && omarchyAutoThemeForDisplay(themeID) {
+	if v, ok := m.themes.Load(themeID); ok {
 		// If it's an auto appearance theme, return the actual applied theme (light or dark)
 		if v.IsAutoAppearance {
 			return m.getActualTheme(ctx, v)
 		}
 		return m.resolvePlatformTheme(ctx, m.ThemeWithAssets(ctx, v))
 	}
-	// Cloud sync can restore Omarchy Auto on a machine that does not run Omarchy.
-	// Render the default theme and leave the saved id alone.
-	if fallback, ok := m.defaultThemeWhenOmarchyAutoUnavailable(ctx, themeID); ok {
-		return fallback
-	}
-
 	return common.Theme{}
 }
 
@@ -1061,9 +1022,6 @@ func (m *Manager) GetAllThemes(ctx context.Context) []common.Theme {
 
 	var themes []common.Theme
 	m.themes.Range(func(key string, value common.Theme) bool {
-		if !omarchyAutoThemeForDisplay(key) {
-			return true
-		}
 		if m.resolvedThemes != nil {
 			if cached, ok := m.resolvedThemes.Load(key); ok && cached.targetKey == targetKey {
 				themes = append(themes, cached.theme)
@@ -1630,9 +1588,6 @@ func (m *Manager) PostSettingUpdate(ctx context.Context, key string, value strin
 }
 
 func (m *Manager) refreshTrayQueryIcons(ctx context.Context) {
-	if !tray.SupportsQueryIcons() {
-		return
-	}
 
 	woxSetting := setting.GetSettingManager().GetWoxSetting(ctx)
 	queryItems := make([]tray.QueryIconItem, 0, len(woxSetting.TrayQueries.Get()))
@@ -1678,9 +1633,6 @@ func (m *Manager) refreshTrayQueryIcons(ctx context.Context) {
 }
 
 func (m *Manager) executeTrayQuery(ctx context.Context, trayQuery setting.TrayQuery, rect tray.ClickRect) {
-	if !tray.SupportsQueryIcons() {
-		return
-	}
 
 	queryCtx := util.WithCoreSessionContext(ctx)
 	queryCtx = util.WithShowSourceContext(queryCtx, string(common.ShowSourceTrayQuery))
@@ -1705,24 +1657,22 @@ func (m *Manager) executeTrayQuery(ctx context.Context, trayQuery setting.TrayQu
 	position := m.getTrayQueryWindowPosition(queryCtx, rect, screenRect, windowWidth, windowHeight, windowAnchorBottom)
 	position.DisplayID = displayID
 	var trayAnchor *common.TrayAnchor
-	if util.IsWindows() {
-		trayAnchor = &common.TrayAnchor{
-			WindowX: position.X,
-			Bottom:  windowAnchorBottom,
-			ScreenRect: common.WindowRect{
-				X:      screenRect.X,
-				Y:      screenRect.Y,
-				Width:  screenRect.Width,
-				Height: screenRect.Height,
-			},
-		}
-		logger.Debug(queryCtx, fmt.Sprintf("tray query anchor resolved: windowX=%d bottom=%d screen=(x=%d y=%d w=%d h=%d)", trayAnchor.WindowX, trayAnchor.Bottom, trayAnchor.ScreenRect.X, trayAnchor.ScreenRect.Y, trayAnchor.ScreenRect.Width, trayAnchor.ScreenRect.Height))
+	trayAnchor = &common.TrayAnchor{
+		WindowX: position.X,
+		Bottom:  windowAnchorBottom,
+		ScreenRect: common.WindowRect{
+			X:      screenRect.X,
+			Y:      screenRect.Y,
+			Width:  screenRect.Width,
+			Height: screenRect.Height,
+		},
 	}
+	logger.Debug(queryCtx, fmt.Sprintf("tray query anchor resolved: windowX=%d bottom=%d screen=(x=%d y=%d w=%d h=%d)", trayAnchor.WindowX, trayAnchor.Bottom, trayAnchor.ScreenRect.X, trayAnchor.ScreenRect.Y, trayAnchor.ScreenRect.Width, trayAnchor.ScreenRect.Height))
 	m.openSecondaryInstance(queryCtx, "tray-query:"+strings.TrimSpace(trayQuery.Query), plainQuery, common.ShowContext{
 		SelectAll:            false,
 		HideQueryBox:         trayQuery.HideQueryBox,
 		HideToolbar:          trayQuery.HideToolbar,
-		QueryBoxAtBottom:     runtime.GOOS == "windows",
+		QueryBoxAtBottom:     true,
 		HideOnBlur:           true,
 		ShowSource:           common.ShowSourceTrayQuery,
 		WindowPosition:       &position,
@@ -1746,36 +1696,18 @@ func (m *Manager) getTrayQueryWindowWidth(ctx context.Context, trayQuery setting
 }
 
 func (m *Manager) getTrayQueryWindowPosition(ctx context.Context, rect tray.ClickRect, screenRect common.WindowRect, windowWidth int, windowHeight int, windowAnchorBottom int) common.WindowPosition {
-	margin := 8
+	// The Windows taskbar tray sits at the bottom edge, so the popup grows upward from its anchor.
 	x := screenRect.X + (screenRect.Width-windowWidth)/2
-	y := screenRect.Y + 10
-
 	if rect.Width > 0 && rect.Height > 0 {
 		x = rect.X + (rect.Width-windowWidth)/2
-		if util.IsWindows() {
-			y = windowAnchorBottom - windowHeight
-		} else if util.IsLinux() && tray.SupportsQueryIcons() && rect.Y <= screenRect.Y+screenRect.Height/2 {
-			// Layer-shell already places the window below the panel exclusive zone.
-			// Extra pointer-based margins leave a gap that can steal focus.
-			y = screenRect.Y
-		} else if util.IsLinux() && rect.Y > screenRect.Y+screenRect.Height/2 {
-			// A bottom panel needs the query window above the pointer.
-			y = rect.Y - windowHeight - margin
-		} else {
-			y = rect.Y + rect.Height + margin
-		}
-	} else if util.IsWindows() {
-		y = windowAnchorBottom - windowHeight
 	}
+	y := windowAnchorBottom - windowHeight
 
 	minX := screenRect.X + 10
 	maxX := screenRect.X + screenRect.Width - windowWidth - 10
 	x = clampInt(x, minX, maxX)
 
 	minY := screenRect.Y + 10
-	if util.IsLinux() && tray.SupportsQueryIcons() {
-		minY = screenRect.Y
-	}
 	maxY := screenRect.Y + screenRect.Height - windowHeight - 10
 	if maxY < minY {
 		maxY = minY
@@ -1788,17 +1720,10 @@ func (m *Manager) getTrayQueryWindowPosition(ctx context.Context, rect tray.Clic
 func (m *Manager) getTrayQueryWindowAnchorBottom(rect tray.ClickRect, screenRect common.WindowRect) int {
 	margin := 8
 	if rect.Width > 0 && rect.Height > 0 {
-		if util.IsWindows() {
-			return rect.Y - margin
-		}
-		return rect.Y + rect.Height + margin
+		return rect.Y - margin
 	}
 
-	if util.IsWindows() {
-		return screenRect.Y + screenRect.Height - margin
-	}
-
-	return screenRect.Y + 10
+	return screenRect.Y + screenRect.Height - margin
 }
 
 func (m *Manager) getTrayQueryInitialWindowHeight(ctx context.Context, trayQuery setting.TrayQuery) int {
@@ -1857,10 +1782,6 @@ func (m *Manager) getQueryHotkeyWindowPosition(ctx context.Context, queryHotkey 
 	x, y, ok := resolveQueryHotkeyWindowPosition(positionType, left, centerX, right, top, centerY, bottom)
 	if !ok {
 		return common.WindowPosition{}, false
-	}
-
-	if util.IsLinux() {
-		logger.Info(ctx, fmt.Sprintf("linux-window-bounds go stage=query-hotkey screen=%d,%d %dx%d windowWidth=%d windowHeight=%d positionType=%s target=%d,%d screenDebug=%s", screenSize.X, screenSize.Y, screenSize.Width, screenSize.Height, windowWidth, windowHeight, positionType, x, y, screen.LastMouseScreenDebug()))
 	}
 
 	return common.WindowPosition{X: x, Y: y, DisplayID: screenSize.DisplayID}, true
@@ -2002,16 +1923,12 @@ func (m *Manager) toTrayIconBytes(ctx context.Context, icon common.WoxImage) []b
 		return resource.GetAppIcon()
 	}
 
-	if util.IsWindows() {
-		icoBytes, err := wrapPNGAsICO(buf.Bytes(), img.Bounds().Dx(), img.Bounds().Dy())
-		if err != nil {
-			logger.Warn(ctx, fmt.Sprintf("failed to convert tray query icon to ico, fallback to app icon: %s", diagnostic.ErrorKind(err)))
-			return resource.GetAppIcon()
-		}
-		return icoBytes
+	icoBytes, err := wrapPNGAsICO(buf.Bytes(), img.Bounds().Dx(), img.Bounds().Dy())
+	if err != nil {
+		logger.Warn(ctx, fmt.Sprintf("failed to convert tray query icon to ico, fallback to app icon: %s", diagnostic.ErrorKind(err)))
+		return resource.GetAppIcon()
 	}
-
-	return buf.Bytes()
+	return icoBytes
 }
 
 // warmTrayEmojiIconCache keeps tray refresh local-first while still allowing emoji icons to resolve after the Twemoji PNG cache is ready.
@@ -2285,10 +2202,6 @@ func (m *Manager) shouldIgnoreHotkeyTrigger(ctx context.Context) bool {
 		util.GetLogger().Info(ctx, "ignore hotkey trigger for fullscreen foreground window")
 		return true
 	}
-	if util.IsLinuxWaylandSession() {
-		logger.Info(ctx, "skip ignored hotkey app check: active window identity is unavailable on Wayland")
-		return false
-	}
 
 	ignoredApps := woxSetting.IgnoredHotkeyApps.Get()
 	if len(ignoredApps) == 0 {
@@ -2414,34 +2327,6 @@ func (m *Manager) ProcessDeeplink(ctx context.Context, deeplink string) {
 		m.ui.ToggleApp(ctx, common.ShowContext{
 			SelectAll: true,
 		})
-	}
-
-	// wox://gnome-hotkey?binding=<url-encoded-binding>
-	// Invoked when a GNOME custom keybinding fires and the secondary wox
-	// process forwards the deeplink to the already-running instance.
-	// The binding parameter is the GNOME key string (e.g. "<Primary><Shift>k"),
-	// URL-decoded by ProcessDeeplink before it reaches here.
-	if command == "gnome-hotkey" {
-		binding := arguments["binding"]
-		if binding != "" {
-			keyboard.InvokeGnomeHotkeyCallback(binding)
-		}
-	}
-
-	// COSMIC custom shortcuts forward through the same single-instance deeplink route.
-	if command == "cosmic-hotkey" {
-		keyboard.InvokeCosmicHotkeyCallback(arguments["binding"])
-	}
-
-	// wox://hyprland-hotkey?key=<url-encoded-key>
-	// Invoked when a Hyprland hl.bind fires and the secondary wox process
-	// forwards the deeplink to the already-running instance. The key is the
-	// Hyprland Lua key string (e.g. "CTRL+K"), URL-decoded by ProcessDeeplink.
-	if command == "hyprland-hotkey" {
-		key := arguments["key"]
-		if key != "" {
-			keyboard.InvokeHyprlandHotkeyCallback(key)
-		}
 	}
 
 	if strings.HasPrefix(command, "billing/") {

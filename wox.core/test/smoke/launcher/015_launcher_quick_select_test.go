@@ -4,7 +4,6 @@ package query
 
 import (
 	"context"
-	"runtime"
 	"testing"
 	"time"
 
@@ -72,8 +71,5 @@ func Test015LauncherQuickSelect(t *testing.T) {
 }
 
 func quickSelectModifier() (woxui.Key, woxui.KeyModifiers) {
-	if runtime.GOOS == "darwin" {
-		return woxui.KeyMeta, woxui.KeyModifierMeta
-	}
 	return woxui.KeyAlt, woxui.KeyModifierAlt
 }

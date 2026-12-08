@@ -1,7 +1,6 @@
 package view
 
 import (
-	"runtime"
 	"strings"
 	"time"
 
@@ -66,8 +65,6 @@ func onboardingDemoScene(props OnboardingProps, step OnboardingStep, width, heig
 	switch step.ID {
 	case "welcome":
 		return onboardingWelcomeDemo(props, step, width, height, progress)
-	case "permissions":
-		return onboardingPermissionsDemo(props, step, width, height)
 	case "mainHotkey":
 		return onboardingMainHotkeyDemo(props, step, width, height, progress)
 	case "selectionHotkey":
@@ -119,52 +116,24 @@ func onboardingDemoDesktop(props OnboardingProps, step OnboardingStep, width, he
 			woxwidget.StackChild{Left: 28, Top: 120, Child: onboardingDemoDesktopIcon("Files", "◆", woxui.Color{R: 250, G: 204, B: 21, A: 255}, props.PreviewTheme)},
 		)
 	}
-	if runtime.GOOS == "darwin" {
-		children = append(children, woxwidget.StackChild{Child: onboardingDemoMacMenuBar(props, width)})
-	} else {
-		children = append(children, woxwidget.StackChild{AnchorBottom: true, Child: onboardingDemoWindowsTaskbar(props, width)})
-	}
+	children = append(children, woxwidget.StackChild{AnchorBottom: true, Child: onboardingDemoWindowsTaskbar(props, width)})
 	children = append(children, foreground...)
 	return woxwidget.Clip{Width: width, Height: height, Child: woxwidget.Stack{Width: width, Height: height, Children: children}}
 }
 
 // onboardingDemoDesktopChromeTop is the simulated menu bar height reserved on macOS.
 func onboardingDemoDesktopChromeTop() float32 {
-	if runtime.GOOS == "darwin" {
-		return 28
-	}
 	return 0
 }
 
 // onboardingDemoDesktopChromeBottom is the simulated taskbar height reserved on Windows.
 func onboardingDemoDesktopChromeBottom() float32 {
-	if runtime.GOOS == "darwin" {
-		return 0
-	}
 	return 42
 }
 
 // onboardingDemoDesktopContentBottom is the lower edge of the usable simulated desktop.
 func onboardingDemoDesktopContentBottom(height float32) float32 {
 	return height - onboardingDemoDesktopChromeBottom()
-}
-
-// onboardingDemoMacMenuBar draws a square menu bar clipped to the rounded desktop outline.
-func onboardingDemoMacMenuBar(props OnboardingProps, width float32) woxwidget.Widget {
-	height := onboardingDemoDesktopChromeTop()
-	menuWidth := width - 28
-	return woxwidget.Clip{Width: width, Height: height, Child: woxwidget.Stack{Width: width, Height: height, Children: []woxwidget.StackChild{
-		{Child: onboardingDemoMacMenuBarFill(width, height, settingsColorAlpha(props.PreviewTheme.Background, 220))},
-		{Child: woxwidget.Container{
-			Width: width, Height: height,
-			Padding: woxwidget.Insets{Left: 14, Top: 7, Right: 14},
-			Child: woxwidget.Stack{Width: menuWidth, Height: 16, Children: []woxwidget.StackChild{
-				{Child: woxwidget.Text{Value: "   Finder     File", Style: woxui.TextStyle{Size: 10, Weight: woxui.FontWeightSemibold}, Color: props.PreviewTheme.ResultTitle}},
-				{Left: max(float32(0), menuWidth-60), Child: onboardingDemoSearchIcon(settingsColorAlpha(props.PreviewTheme.ResultTitle, 184))},
-				{Left: max(float32(0), menuWidth-32), Child: woxwidget.Align{Width: 32, Height: 16, Horizontal: 1, Vertical: .5, Child: woxwidget.Text{Value: "09:41", Style: woxui.TextStyle{Size: 11, Weight: woxui.FontWeightSemibold}, Color: settingsColorAlpha(props.PreviewTheme.ResultTitle, 199)}}},
-			}},
-		}},
-	}}}
 }
 
 // onboardingDemoMacMenuBarFill paints the top of the rounded desktop so the bar stays inside the screen corners.
@@ -209,9 +178,6 @@ func onboardingTrayWindowOrigin(desktopWidth, desktopHeight, windowWidth, window
 	left = max(float32(16), trayX+10-windowWidth)
 	if left+windowWidth > desktopWidth-16 {
 		left = max(float32(16), desktopWidth-16-windowWidth)
-	}
-	if runtime.GOOS == "darwin" {
-		return left, onboardingDemoDesktopChromeTop() + onboardingTrayWindowGap
 	}
 	return left, desktopHeight - onboardingDemoDesktopChromeBottom() - windowHeight - onboardingTrayWindowGap
 }
@@ -642,26 +608,6 @@ func onboardingDemoLabel(props OnboardingProps, key, fallback string) string {
 	return fallback
 }
 
-func onboardingPermissionsDemo(props OnboardingProps, step OnboardingStep, width, height float32) woxwidget.Widget {
-	results := make([]onboardingDemoResult, 0, len(props.Permissions))
-	for index, permission := range props.Permissions {
-		tail := props.Labels["permission.authorize"]
-		color := woxui.Color{R: 245, G: 158, B: 11, A: 255}
-		if permission.Ready {
-			tail = props.Labels["demo.permission.ready"]
-			color = woxui.Color{R: 34, G: 197, B: 94, A: 255}
-		}
-		results = append(results, onboardingDemoResult{Title: permission.Title, Subtitle: permission.Description, Tail: tail, Glyph: permissionGlyph(permission.ID), GlyphColor: color, Selected: index == 0})
-	}
-	windowWidth := min(float32(620), width-96)
-	windowHeight := min(float32(220), height-88)
-	return onboardingDemoDesktop(props, step, width, height, false, []woxwidget.StackChild{
-		onboardingPlaceLauncher(width, onboardingDemoDesktopChromeTop(), onboardingDemoDesktopContentBottom(height), onboardingDemoWindowProps{
-			Width: windowWidth, Height: windowHeight, Backdrop: props.WallpaperBlurred, Query: "permissions", Results: results, Accent: step.Accent, Theme: props.PreviewTheme, Opacity: 1, ShowQuery: true, ShowToolbar: true,
-		}),
-	})
-}
-
 func onboardingGlanceDemo(props OnboardingProps, step OnboardingStep, width, height float32) woxwidget.Widget {
 	title := props.Labels["glance.enable"]
 	tail := ""
@@ -902,14 +848,9 @@ func onboardingTrayQueriesDemo(props OnboardingProps, step OnboardingStep, width
 	windowProgress := demoEnterHoldExit(progress, .48, .66, .92, 1)
 	trayX := width - 88
 	trayY := float32(14)
-	if runtime.GOOS != "darwin" {
-		trayX = width - 120
-		trayY = height - 23
-	}
+	trayX = width - 120
+	trayY = height - 23
 	hintTop := demoHintTop()
-	if runtime.GOOS == "darwin" {
-		hintTop = height - 94
-	}
 	children := []woxwidget.StackChild{
 		{Left: 48, Top: hintTop, Child: onboardingDemoHintCard(props, step, step.Title, "tray icon", "weather", width-100, 255)},
 		{Left: trayX - 10, Top: trayY - 10, Child: woxwidget.Container{Width: 20, Height: 20, Radius: 5, Color: settingsColorAlpha(step.Accent, boolAlpha(progress >= .38 && progress <= .50, 180, 48)), BorderColor: step.Accent, BorderWidth: 1,
@@ -1229,12 +1170,6 @@ func demoLerp(from, to, progress float32) float32 {
 }
 
 func demoDefaultHotkey(selection bool) []string {
-	if runtime.GOOS == "darwin" {
-		if selection {
-			return []string{"Cmd", "Option", "Space"}
-		}
-		return []string{"Option", "Space"}
-	}
 	if selection {
 		return []string{"Ctrl", "Alt", "Space"}
 	}
@@ -1242,23 +1177,14 @@ func demoDefaultHotkey(selection bool) []string {
 }
 
 func demoQueryHotkey(key string) []string {
-	if runtime.GOOS == "darwin" {
-		return []string{"Cmd", "Shift", key}
-	}
 	return []string{"Ctrl", "Shift", key}
 }
 
 func demoActionHotkey() string {
-	if runtime.GOOS == "darwin" {
-		return "⌘ J"
-	}
 	return "Ctrl J"
 }
 
 func demoHintTop() float32 {
-	if runtime.GOOS == "darwin" {
-		return 42
-	}
 	return 18
 }
 

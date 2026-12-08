@@ -172,11 +172,7 @@ func TestRuntimeTextTitleBarCentersTitleAndIcon(t *testing.T) {
 	if !found || cluster.Vertical != 0.5 {
 		t.Fatalf("title cluster = %#v, want a full-height vertically centered row", cluster)
 	}
-	if runtime.GOOS == "darwin" {
-		if cluster.Horizontal != 0.5 || cluster.Width != 420 || clusterLeft != 0 {
-			t.Fatalf("macOS title cluster = left %v width %v align %v, want centered in the window", clusterLeft, cluster.Width, cluster.Horizontal)
-		}
-	} else if cluster.Horizontal != 0 || clusterLeft != 12 {
+	if cluster.Horizontal != 0 || clusterLeft != 12 {
 		t.Fatalf("title cluster = left %v align %v, want a leading Windows/Linux cluster", clusterLeft, cluster.Horizontal)
 	}
 	row, ok := cluster.Child.(woxwidget.Flex)
@@ -319,9 +315,6 @@ func TestRuntimeTextOverlayBuildPaintsThemeBackground(t *testing.T) {
 	want := overlay.CurrentThemeChrome().Background
 	if panel.Color != want || panel.Color.A == 0 {
 		t.Fatalf("overlay panel fill = %#v, want theme chrome %#v", panel.Color, want)
-	}
-	if runtime.GOOS == "linux" && !woxui.HasNativeWindowMaterial() && panel.Color.A != 255 {
-		t.Fatalf("linux overlay panel fill = %#v, want opaque when compositor blur is unavailable", panel.Color)
 	}
 }
 

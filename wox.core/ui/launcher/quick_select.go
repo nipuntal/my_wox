@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"context"
-	"runtime"
 	"strconv"
 	"time"
 
@@ -155,9 +154,6 @@ func quickSelectLogContext(a *quickSelectController) context.Context {
 }
 
 func isQuickSelectModifierKey(event woxui.KeyEvent) bool {
-	if runtime.GOOS == "darwin" {
-		return event.Key == woxui.KeyMeta
-	}
 	return event.Key == woxui.KeyAlt
 }
 
@@ -166,11 +162,7 @@ func isQuickSelectModifierKeyOnly(event woxui.KeyEvent) bool {
 		return false
 	}
 	extra := event.Modifiers
-	if runtime.GOOS == "darwin" {
-		extra &^= woxui.KeyModifierMeta
-	} else {
-		extra &^= woxui.KeyModifierAlt
-	}
+	extra &^= woxui.KeyModifierAlt
 	return extra == 0
 }
 

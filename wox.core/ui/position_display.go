@@ -5,7 +5,6 @@ import (
 
 	"wox/setting"
 	woxui "wox/ui/runtime"
-	"wox/util"
 	"wox/util/screen"
 )
 
@@ -26,7 +25,7 @@ func pluginWindowWorkArea() (woxui.Rect, bool) {
 		width = woxSetting.AppWidth.Get()
 		height = CalculateMaxWindowHeight(context.Background(), woxSetting.MaxResultCount.Get(), true, true)
 	}
-	return pluginWindowWorkAreaOnDisplays(mode, woxSetting.ShowDisplay.Get(), woxSetting.LastWindowPosition.Get(), displays, screen.GetMouseScreen(), active, width, height, !util.IsLinux())
+	return pluginWindowWorkAreaOnDisplays(mode, woxSetting.ShowDisplay.Get(), woxSetting.LastWindowPosition.Get(), displays, screen.GetMouseScreen(), active, width, height, true)
 }
 
 // pluginWindowWorkAreaOnDisplays resolves the launcher display in logical coordinates.

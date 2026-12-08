@@ -5,7 +5,6 @@ package query
 import (
 	"context"
 	"math"
-	"runtime"
 	"testing"
 
 	"wox/test/automationdriver"
@@ -53,7 +52,7 @@ func Test047LauncherReshowZeroStaleFrame(t *testing.T) {
 		}
 		smoke.ShowLauncher(t, ctx, client)
 		fresh := firstPresentedLauncherFrame(t, ctx, client)
-		if runtime.GOOS == "windows" && !fresh.PreparedWindowShow {
+		if !fresh.PreparedWindowShow {
 			t.Fatal("the warm Windows reshow did not synchronize its first frame with DWM before showing the window")
 		}
 		if math.Abs(float64(fresh.LogicalSize.Height-compact.LogicalSize.Height)) > 1 ||

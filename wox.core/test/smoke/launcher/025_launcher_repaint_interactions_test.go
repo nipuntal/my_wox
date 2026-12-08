@@ -4,7 +4,6 @@ package query
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -19,9 +18,6 @@ import (
 // Flow: type/filter/pause/clear in the action panel, with and without repaint highlights.
 // Evidence: action damage stays inside the panel and blur halo, including restored result rows.
 func Test025LauncherRepaintInteractions(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("Windows retained-buffer repaint contract")
-	}
 	smoke.Case(t, func(ctx context.Context, client *automationdriver.Client) {
 		smoke.ShowLauncher(t, ctx, client)
 		smoke.SetLauncherQueryAndWaitComplete(t, ctx, client, "> "+actionPanelShellCommand)

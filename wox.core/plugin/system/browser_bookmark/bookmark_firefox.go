@@ -33,16 +33,11 @@ func (c *bookmarkScan) loadFirefoxBookmarks(ctx context.Context) []Bookmark {
 func getFirefoxBookmarkRootDirs() []string {
 	var roots []string
 
-	switch {
-	case util.IsMacOS():
-		roots = []string{"~/Library/Application Support/Firefox"}
-	case util.IsWindows():
+	{
 		appData := os.Getenv("APPDATA")
 		if appData != "" {
 			roots = append(roots, filepath.Join(appData, "Mozilla", "Firefox"))
 		}
-	case util.IsLinux():
-		roots = getLinuxBookmarkRootDirs(browser.BrowserIDFirefox)
 	}
 
 	return roots

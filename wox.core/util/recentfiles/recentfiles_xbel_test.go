@@ -2,7 +2,6 @@ package recentfiles
 
 import (
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 )
@@ -47,10 +46,8 @@ func TestFileURIToPathRejectsNonFileAndRemoteHosts(t *testing.T) {
 	if !ok || path != filepath.Clean("/tmp/a") {
 		t.Fatalf("localhost file uri = %q ok=%t", path, ok)
 	}
-	if runtime.GOOS == "windows" {
-		windowsPath, windowsOK := fileURIToPath("file:///C:/Users/me/notes.txt")
-		if !windowsOK || windowsPath != filepath.Clean("C:/Users/me/notes.txt") {
-			t.Fatalf("windows file uri = %q ok=%t", windowsPath, windowsOK)
-		}
+	windowsPath, windowsOK := fileURIToPath("file:///C:/Users/me/notes.txt")
+	if !windowsOK || windowsPath != filepath.Clean("C:/Users/me/notes.txt") {
+		t.Fatalf("windows file uri = %q ok=%t", windowsPath, windowsOK)
 	}
 }

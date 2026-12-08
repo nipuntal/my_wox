@@ -5,7 +5,6 @@ package query
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"testing"
 	"time"
 
@@ -48,9 +47,6 @@ func Test001LauncherQueryMultiline(t *testing.T) {
 			t.Fatalf("verify multiline clipboard text: value %q err %v", clipboardText, err)
 		}
 		modifier := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierMeta
-		}
 		handled, err := client.PressKeyHandled(ctx, woxui.Key("v"), modifier)
 		if err != nil {
 			t.Fatalf("paste multiline query text: %v", err)

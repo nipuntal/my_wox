@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -42,9 +41,6 @@ func TestShellCommandTemplateExecution(t *testing.T) {
 		{"cmd", `python -c "import sys; print(*sys.argv[1:], sep=chr(10))" {wox:selected_file}`},
 	} {
 		t.Run(tc.interpreter, func(t *testing.T) {
-			if tc.interpreter == "cmd" && runtime.GOOS != "windows" {
-				t.Skip("requires Windows cmd.exe")
-			}
 			if _, err := exec.LookPath(tc.interpreter); err != nil {
 				t.Skipf("interpreter unavailable: %v", err)
 			}

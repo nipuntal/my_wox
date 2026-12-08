@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"fmt"
-	"runtime"
 	"time"
 
 	previewview "wox/ui/launcher/view/preview"
@@ -16,9 +15,6 @@ const nativeFilePreviewAutoLoadDelay = 180 * time.Millisecond
 // buildNativeFilePreview reserves the preview rectangle for a platform file handler.
 func (a *App) buildNativeFilePreview(path string, autoLoad bool, palette uiPalette, width, height float32) woxwidget.Widget {
 	theme := palette.componentTheme()
-	if runtime.GOOS != "windows" {
-		return previewview.WebViewPreviewMessage("High-fidelity Office preview is currently available on Windows only.", theme.PreviewText, theme, width, height)
-	}
 	active := a.nativeFile.nativeFilePreviewPath == path
 	if a.nativeFile.nativeFilePreviewError != "" && active {
 		return previewview.WebViewPreviewMessage(a.nativeFile.nativeFilePreviewError, theme.ErrorText, theme, width, height)

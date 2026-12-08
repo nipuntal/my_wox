@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -52,9 +51,7 @@ func TestAIProviderTableActionsFollowSourceRows(t *testing.T) {
 }
 
 func TestAIProviderTooltipRefreshesVisibleLinuxTooltip(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("Linux inline tooltip")
-	}
+	t.Skip("Linux inline tooltip")
 	app := bindTestApp(&App{})
 	c := app.aiSettings
 	c.settings.open = true

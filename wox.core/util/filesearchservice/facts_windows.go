@@ -1,5 +1,3 @@
-//go:build windows
-
 package filesearchservice
 
 import (
@@ -12,8 +10,9 @@ import (
 	"time"
 	"unsafe"
 
-	"golang.org/x/sys/windows"
 	"wox/util/filesearchservice/protocol"
+
+	"golang.org/x/sys/windows"
 )
 
 // FactSink consumes borrowed payloads before returning. Backpressure propagates to

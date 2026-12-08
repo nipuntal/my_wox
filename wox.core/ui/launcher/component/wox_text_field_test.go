@@ -1,7 +1,6 @@
 package component
 
 import (
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -222,9 +221,6 @@ func TestMultilineTextFieldOwnsStandardEditingShortcutsBeforeParent(t *testing.T
 		t.Fatalf("Ctrl+Z text = %q, want original multiline value", controller.Text())
 	}
 	word := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		word = woxui.KeyModifierAlt
-	}
 	if !host.Key(woxui.KeyEvent{Key: woxui.KeyBackspace, Modifiers: word, Down: true}) || controller.Text() != "\nbeta" {
 		t.Fatalf("word+Backspace text = %q, want previous word deleted", controller.Text())
 	}

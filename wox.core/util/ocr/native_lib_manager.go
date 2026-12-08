@@ -481,23 +481,9 @@ func copyFile(src, dst string) error {
 }
 
 func sherpaLibraryNames() []string {
-	switch runtime.GOOS {
-	case "windows":
-		return []string{"sherpa-onnx-cxx-api.dll", "sherpa-onnx-c-api.dll"}
-	case "darwin":
-		return []string{"libsherpa-onnx-cxx-api.dylib", "libsherpa-onnx-c-api.dylib"}
-	default:
-		return []string{"libsherpa-onnx-cxx-api.so", "libsherpa-onnx-c-api.so"}
-	}
+	return []string{"sherpa-onnx-cxx-api.dll", "sherpa-onnx-c-api.dll"}
 }
 
 func onnxRuntimeLibraryName() string {
-	switch runtime.GOOS {
-	case "windows":
-		return "onnxruntime.dll"
-	case "darwin":
-		return "libonnxruntime." + ONNXRuntimeVersion + ".dylib"
-	default:
-		return "libonnxruntime.so"
-	}
+	return "onnxruntime.dll"
 }

@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -83,9 +82,6 @@ func Test001OnboardingWizard(t *testing.T) {
 
 func onboardingWizardSteps() []string {
 	steps := []string{"welcome"}
-	if runtime.GOOS == "darwin" {
-		steps = append(steps, "permissions")
-	}
 	return append(steps, "migrate", "mainHotkey", "glance", "queryHotkeys", "wpmInstall", "themeInstall", "finish")
 }
 

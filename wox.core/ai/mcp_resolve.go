@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"time"
 	"wox/util/diagnostic"
@@ -224,11 +223,7 @@ func runMCPHeadersHelper(ctx context.Context, command, cwd string) map[string]st
 	defer cancel()
 
 	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = shell.BuildCommandContext(timeoutCtx, "cmd", nil, "/c", command)
-	} else {
-		cmd = shell.BuildCommandContext(timeoutCtx, "sh", nil, "-c", command)
-	}
+	cmd = shell.BuildCommandContext(timeoutCtx, "cmd", nil, "/c", command)
 	if cwd != "" {
 		cmd.Dir = cwd
 	}

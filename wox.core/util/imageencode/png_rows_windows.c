@@ -1,4 +1,4 @@
-//go:build windows && cgo
+//go:build cgo
 
 #include "png_rows_windows.h"
 #include <string.h>

@@ -1,19 +1,15 @@
 package resource
 
 import (
-	"bytes"
 	"context"
 	"embed"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"wox/internal/assetfs"
 	"wox/util"
-	"wox/util/diagnostic"
 )
 
 //go:embed hosts
@@ -155,9 +151,6 @@ func extractFiles(fs assetfs.FS, extractDirectory string, filePath string, skip 
 
 		var subFilePath = path.Join(extractDirectoryPath, entry.Name())
 		mode := os.FileMode(0644)
-		if runtime.GOOS != "windows" && strings.HasPrefix(filepath.ToSlash(filePath), "others/recording/") && (entry.Name() == "ffmpeg" || entry.Name() == "gst-launch-1.0") {
-			mode = 0755
-		}
 		writeErr := os.WriteFile(subFilePath, fileData, mode)
 		if writeErr != nil {
 			return writeErr
@@ -204,65 +197,10 @@ func GetEmbedThemes(ctx context.Context) []string {
 }
 
 func GetAppIcon() []byte {
-	if util.IsWindows() {
-		return appIconWindows
-	}
-
-	return appIcon
+	return appIconWindows
 }
 
 // GetAppIconPNG returns the cross-platform PNG used by application UI surfaces.
 func GetAppIconPNG() []byte {
 	return appIcon
-}
-
-// InstallLinuxDesktopIcon writes the user icon before GTK starts. gtk_init loads
-// this path and prints a warning when the file is missing, and the production
-// bootstrap process exits before EnsureLinuxDesktopIcon can run. This write does
-// not refresh the icon cache or open the process logger.
-func InstallLinuxDesktopIcon() {
-	_ = installLinuxDesktopIconFile()
-}
-
-// EnsureLinuxDesktopIcon installs Wox's icon into the user icon theme so the
-// generated desktop entry resolves correctly for AppImage and manual binaries.
-func EnsureLinuxDesktopIcon(ctx context.Context) {
-	if err := installLinuxDesktopIconFile(); err != nil {
-		util.GetLogger().Warn(ctx, fmt.Sprintf("failed to install Linux desktop icon: %s", err.Error()))
-		return
-	}
-	if !util.IsLinux() {
-		return
-	}
-
-	iconThemePath, err := util.LinuxIconThemePath()
-	if err != nil {
-		util.GetLogger().Warn(ctx, fmt.Sprintf("failed to get Linux icon theme path: %s", diagnostic.ErrorKind(err)))
-		return
-	}
-	if err := exec.Command("gtk-update-icon-cache", "-q", "-t", "-f", iconThemePath).Run(); err != nil {
-		util.GetLogger().Warn(ctx, fmt.Sprintf("failed to update Linux icon cache: %s", err.Error()))
-	}
-}
-
-// installLinuxDesktopIconFile writes the hicolor PNG when it is missing or stale.
-func installLinuxDesktopIconFile() error {
-	if !util.IsLinux() {
-		return nil
-	}
-
-	iconPath, err := util.LinuxDesktopIconPath()
-	if err != nil {
-		return fmt.Errorf("failed to get Linux desktop icon path: %w", err)
-	}
-	if existing, readErr := os.ReadFile(iconPath); readErr == nil && bytes.Equal(existing, appIcon) {
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(iconPath), 0755); err != nil {
-		return fmt.Errorf("failed to create Linux desktop icon directory: %w", err)
-	}
-	if err := os.WriteFile(iconPath, appIcon, 0644); err != nil {
-		return fmt.Errorf("failed to write Linux desktop icon: %w", err)
-	}
-	return nil
 }

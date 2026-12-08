@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"wox/util/diagnostic"
 
@@ -76,8 +75,5 @@ func flowLauncherWorkDir(runtimeRoot, pluginDirectory string) (string, error) {
 func sameDirectoryPath(left, right string) bool {
 	left = filepath.Clean(left)
 	right = filepath.Clean(right)
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(left, right)
-	}
-	return left == right
+	return strings.EqualFold(left, right)
 }

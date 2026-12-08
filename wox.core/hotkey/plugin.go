@@ -3,7 +3,6 @@ package hotkey
 import (
 	"context"
 	"fmt"
-	"wox/util"
 	utilhotkey "wox/util/hotkey"
 )
 
@@ -28,7 +27,7 @@ func (s *Service) ApplyPluginBindings(ctx context.Context, owner string, binding
 		if len(next) == len(previous) {
 			return nil
 		}
-		if !util.IsLinux() && s.group != nil {
+		if s.group != nil {
 			s.collector.restore(next)
 			return s.registerPluginChangesLocked(ctx, owner, next)
 		}
@@ -54,7 +53,7 @@ func (s *Service) ApplyPluginBindings(ctx context.Context, owner string, binding
 		return err
 	}
 	register := func(entries []Entry) error {
-		if !util.IsLinux() && s.group != nil {
+		if s.group != nil {
 			return s.registerPluginChangesLocked(ctx, owner, entries)
 		}
 		return s.registerAllLocked(ctx)

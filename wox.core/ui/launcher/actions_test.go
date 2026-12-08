@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"encoding/json"
-	"runtime"
 	"testing"
 
 	"wox/common/icons"
@@ -143,15 +142,9 @@ func TestWebViewLocalActionPanelEntries(t *testing.T) {
 }
 
 func TestActionPanelEntryForHotkeyOpensWebViewInBrowser(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-		t.Skip("webview local actions are available on macOS and Windows")
-	}
 	results := []queryResult{{ID: "webview", Preview: queryPreview{PreviewType: "webview"}}}
 	entries := unifiedActionPanelEntries(results, 0, nil)
 	modifiers := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifiers = woxui.KeyModifierMeta
-	}
 	entry, matched := actionPanelEntryForHotkey(entries, woxui.KeyEvent{Key: "o", Modifiers: modifiers, Down: true})
 	if !matched || entry.ID != localActionWebViewOpenInBrowserID {
 		t.Fatalf("Ctrl/Cmd+O = matched=%v entry=%+v, want open in browser", matched, entry)
@@ -159,15 +152,9 @@ func TestActionPanelEntryForHotkeyOpensWebViewInBrowser(t *testing.T) {
 }
 
 func TestActionPanelEntryForHotkeyClosesWebViewPage(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-		t.Skip("webview local actions are available on macOS and Windows")
-	}
 	results := []queryResult{{ID: "webview", Preview: queryPreview{PreviewType: "webview"}}}
 	entries := unifiedActionPanelEntries(results, 0, nil)
 	modifiers := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifiers = woxui.KeyModifierMeta
-	}
 	entry, matched := actionPanelEntryForHotkey(entries, woxui.KeyEvent{Key: "w", Modifiers: modifiers, Down: true})
 	if !matched || entry.ID != localActionWebViewClosePageID {
 		t.Fatalf("Ctrl/Cmd+W = matched=%v entry=%+v, want close webpage", matched, entry)
@@ -175,9 +162,6 @@ func TestActionPanelEntryForHotkeyClosesWebViewPage(t *testing.T) {
 }
 
 func TestUnifiedActionsReserveWebViewReloadHotkey(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-		t.Skip("webview local actions are available on macOS and Windows")
-	}
 	results := []queryResult{{
 		ID: "webview", Preview: queryPreview{PreviewType: "webview"},
 		Actions: []resultAction{{ID: "plugin-reload", Hotkey: primaryHotkey("r")}},
@@ -313,9 +297,6 @@ func TestActionPanelHotkeyUsesConfiguredShortcut(t *testing.T) {
 		t.Fatalf("configured setting = %q, want legacy %q", got, setting.LegacyActionPanelHotkey())
 	}
 	event := woxui.KeyEvent{Key: "j", Modifiers: woxui.KeyModifierControl, Down: true}
-	if runtime.GOOS == "darwin" {
-		event.Modifiers = woxui.KeyModifierMeta
-	}
 	if !hotkeyMatches(app.actionPanelHotkey(), event) {
 		t.Fatal("configured primary+J should still toggle the action panel")
 	}
@@ -547,9 +528,6 @@ func TestToolbarPanelKeepsMessageActionsSeparateAndTracksLifecycle(t *testing.T)
 		t.Fatalf("result entries: %+v", result)
 	}
 	modifier := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = woxui.KeyModifierMeta
-	}
 	key := woxui.KeyEvent{Key: "t", Modifiers: modifier, Down: true}
 	if !app.actions.onActionKey(key) || app.actions.actionPanelPurpose != actionPanelPurposeToolbar {
 		t.Fatal("message shortcut did not open the panel")
@@ -579,9 +557,6 @@ func TestToolbarPanelKeepsMessageActionsSeparateAndTracksLifecycle(t *testing.T)
 func TestToolbarPanelShortcutRequiresActions(t *testing.T) {
 	app := bindTestApp(&App{toolbar: toolbarController{toolbarMsg: &toolbarMessage{ID: "msg", Title: "Status"}}})
 	modifier := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = woxui.KeyModifierMeta
-	}
 	if app.actions.onActionKey(woxui.KeyEvent{Key: "t", Modifiers: modifier, Down: true}) {
 		t.Fatal("message without actions must not claim the shortcut")
 	}

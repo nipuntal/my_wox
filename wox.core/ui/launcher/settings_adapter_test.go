@@ -168,7 +168,7 @@ func TestHotkeySettingsTablesKeepFlutterOuterGap(t *testing.T) {
 		callback()
 		return nil
 	}
-	form := newHotkeySettingsForm(settingsData{MainHotkey: "Alt+Space", SelectionHotkey: "Alt+Shift+Space", IsLinuxWaylandSession: false})
+	form := newHotkeySettingsForm(settingsData{MainHotkey: "Alt+Space", SelectionHotkey: "Alt+Shift+Space"})
 	app.hotkeySettings.SetForm(&form)
 
 	page := app.buildSettingsPage(settingsSnapshot{tab: "hotkey", hotkey: app.hotkeySettings.Snapshot(), palette: settingsPalette()}, nil, 800, 600, 1)
@@ -263,7 +263,7 @@ func TestGeneralSettingsTablesKeepFlutterOuterGap(t *testing.T) {
 		callback()
 		return nil
 	}
-	form := newGeneralQuerySettingsForm(settingsData{IsLinuxWaylandSession: false})
+	form := newGeneralQuerySettingsForm(settingsData{})
 	app.generalSettings.SetForm(&form)
 
 	page := app.buildSettingsPage(settingsSnapshot{tab: "general", general: app.generalSettings.Snapshot(), palette: settingsPalette()}, settingItems("general", settingsData{}), 800, 600, 1)

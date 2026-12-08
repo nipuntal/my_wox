@@ -1,7 +1,6 @@
 package component
 
 import (
-	"runtime"
 	"testing"
 
 	woxui "wox/ui/runtime"
@@ -13,10 +12,6 @@ func TestMultilineDocumentNavigationPrecedesVisualLines(t *testing.T) {
 	text := "alpha beta gamma\ntail"
 	primary := woxui.KeyModifierControl
 	startKey, endKey := woxui.KeyHome, woxui.KeyEnd
-	if runtime.GOOS == "darwin" {
-		primary = woxui.KeyModifierMeta
-		startKey, endKey = woxui.KeyArrowUp, woxui.KeyArrowDown
-	}
 	measurer := &fakeTextMeasurer{charWidth: 10}
 	style := woxui.TextStyle{Size: 12}
 	type navigationCase struct {
@@ -29,9 +24,6 @@ func TestMultilineDocumentNavigationPrecedesVisualLines(t *testing.T) {
 			t.Fatal("navigation fixture did not produce soft wraps")
 		}
 		commands := []navigationCase{{startKey, 0}, {endKey, len([]rune(text))}}
-		if runtime.GOOS == "darwin" {
-			commands = append(commands, navigationCase{woxui.KeyArrowLeft, 0}, navigationCase{woxui.KeyArrowRight, 16})
-		}
 		for _, extend := range []bool{false, true} {
 			for _, test := range commands {
 				controller := woxwidget.NewTextEditingController(text)
@@ -67,9 +59,6 @@ func TestTextFieldExhaustedCustomRedoDoesNotUndo(t *testing.T) {
 	host.Frame(&woxui.DisplayList{}, woxui.FrameInfo{Size: woxui.Size{Width: 200, Height: 80}, Scale: 1})
 	host.RequestFocus("redo")
 	primary := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		primary = woxui.KeyModifierMeta
-	}
 	if !host.Key(woxui.KeyEvent{Key: "z", Modifiers: primary | woxui.KeyModifierShift, Down: true}) || undoCalls != 0 || redoCalls != 1 || controller.Text() != "draft" {
 		t.Fatalf("redo invoked undo=%d redo=%d text=%q", undoCalls, redoCalls, controller.Text())
 	}
@@ -90,9 +79,6 @@ func TestReadOnlyTextFieldDoesNotInvokeMutationCallbacks(t *testing.T) {
 	host.Frame(&woxui.DisplayList{}, woxui.FrameInfo{Size: woxui.Size{Width: 200, Height: 80}, Scale: 1})
 	host.RequestFocus("readonly")
 	primary := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		primary = woxui.KeyModifierMeta
-	}
 	for _, event := range []woxui.KeyEvent{
 		{Key: "x", Modifiers: primary, Down: true},
 		{Key: "v", Modifiers: primary, Down: true},

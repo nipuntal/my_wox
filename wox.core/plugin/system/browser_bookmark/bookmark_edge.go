@@ -2,8 +2,6 @@ package browserbookmark
 
 import (
 	"context"
-	"fmt"
-	"wox/util"
 	"wox/util/browser"
 )
 
@@ -20,28 +18,11 @@ func init() {
 }
 
 func (c *bookmarkScan) loadEdgeBookmark(ctx context.Context, profile string) []Bookmark {
-	switch {
-	case util.IsMacOS():
-		return c.loadEdgeBookmarkInMacos(ctx, profile)
-	case util.IsWindows():
-		return c.loadEdgeBookmarkInWindows(ctx, profile)
-	case util.IsLinux():
-		return c.loadEdgeBookmarkInLinux(ctx, profile)
-	default:
-		return []Bookmark{}
-	}
-}
-
-func (c *bookmarkScan) loadEdgeBookmarkInMacos(ctx context.Context, profile string) []Bookmark {
-	return c.loadChromiumBookmarkFiles(ctx, fmt.Sprintf("~/Library/Application Support/Microsoft Edge/%s", profile), "/")
+	return c.loadEdgeBookmarkInWindows(ctx, profile)
 }
 
 func (c *bookmarkScan) loadEdgeBookmarkInWindows(ctx context.Context, profile string) []Bookmark {
 	// Use a different approach to avoid fmt.Sprintf converting %% to %
 	profileDir := "%%LOCALAPPDATA%%\\Microsoft\\Edge\\User Data\\" + profile
 	return c.loadChromiumBookmarkFiles(ctx, profileDir, "\\")
-}
-
-func (c *bookmarkScan) loadEdgeBookmarkInLinux(ctx context.Context, profile string) []Bookmark {
-	return c.loadChromiumBookmarkFiles(ctx, fmt.Sprintf("~/.config/microsoft-edge/%s", profile), "/")
 }

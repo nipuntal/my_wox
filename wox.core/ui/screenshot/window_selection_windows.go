@@ -1,5 +1,3 @@
-//go:build windows
-
 package screenshot
 
 import (
@@ -12,10 +10,11 @@ import (
 	"unsafe"
 	"wox/util/diagnostic"
 
-	"github.com/lxn/win"
 	woxui "wox/ui/runtime"
 	"wox/util"
 	"wox/util/window"
+
+	"github.com/lxn/win"
 )
 
 var screenshotDwmGetWindowAttribute = syscall.NewLazyDLL("dwmapi.dll").NewProc("DwmGetWindowAttribute")

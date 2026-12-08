@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"syscall"
 	"testing"
@@ -224,7 +223,7 @@ func TestIsCrossDeviceRename(t *testing.T) {
 	if !isCrossDeviceRename(&os.LinkError{Op: "rename", Err: syscall.EXDEV}) {
 		t.Fatal("expected EXDEV to be a cross-device rename")
 	}
-	if runtime.GOOS == "windows" && !isCrossDeviceRename(&os.LinkError{Op: "rename", Err: syscall.Errno(17)}) {
+	if !isCrossDeviceRename(&os.LinkError{Op: "rename", Err: syscall.Errno(17)}) {
 		t.Fatal("expected ERROR_NOT_SAME_DEVICE to be a cross-device rename")
 	}
 	if isCrossDeviceRename(&os.LinkError{Op: "rename", Err: syscall.EACCES}) {

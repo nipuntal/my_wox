@@ -1,7 +1,6 @@
 package component
 
 import (
-	"runtime"
 	"testing"
 
 	ui "wox/ui/runtime"
@@ -155,9 +154,6 @@ func TestRichTextDragAcrossStyles(t *testing.T) {
 		host.Pointer(ui.PointerEvent{Kind: ui.PointerMove, Position: to})
 		host.Pointer(ui.PointerEvent{Kind: ui.PointerUp, Button: ui.PointerButtonPrimary, Position: to})
 		modifier := ui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = ui.KeyModifierMeta
-		}
 		host.Key(ui.KeyEvent{Key: "c", Modifiers: modifier, Down: true})
 		if clipboard.text != "b 中文 xy" || pressed != 0 {
 			t.Fatalf("scale %v: drag copied %q and activated %d links", scale, clipboard.text, pressed)
@@ -187,9 +183,6 @@ func TestSelectableRichTextCopyAndFixedViewport(t *testing.T) {
 	}
 	render()
 	modifier := ui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = ui.KeyModifierMeta
-	}
 	host.Key(ui.KeyEvent{Key: "c", Modifiers: modifier, Down: true})
 	if clipboard.text != "A link\nhidden 世界" {
 		t.Fatalf("rich copy changed bytes: %q", clipboard.text)

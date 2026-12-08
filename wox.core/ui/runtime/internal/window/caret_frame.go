@@ -1,9 +1,7 @@
 package window
 
-import "runtime"
-
 // SupportsCaretPatch identifies renderers that can restore a saved caret-sized backdrop.
-func SupportsCaretPatch() bool { return runtime.GOOS == "windows" }
+func SupportsCaretPatch() bool { return true }
 
 // PrepareCaretPatch retains a complete scene and narrows damage only when the sole
 // visual change is a caret blink. The native renderer falls back to this complete

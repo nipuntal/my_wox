@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -787,9 +786,7 @@ func exportRecordingAtomically(ctx context.Context, source, target string, forma
 	targetPath, targetErr := filepath.Abs(target)
 	if sourceErr == nil && targetErr == nil {
 		samePath := filepath.Clean(sourcePath) == filepath.Clean(targetPath)
-		if runtime.GOOS == "windows" {
-			samePath = strings.EqualFold(filepath.Clean(sourcePath), filepath.Clean(targetPath))
-		}
+		samePath = strings.EqualFold(filepath.Clean(sourcePath), filepath.Clean(targetPath))
 		if samePath {
 			return errors.New("recording destination must differ from the temporary file")
 		}
@@ -855,7 +852,7 @@ func (encoder *ffmpegRecordingEncoder) Start(path string, width, height, fps int
 		return errors.New("H.264 recording runtime is unavailable")
 	}
 	arguments := []string{"-hide_banner", "-loglevel", "error"}
-	timestamped := runtime.GOOS == "windows"
+	timestamped := true
 	if timestamped {
 		arguments = append(arguments, "-f", "matroska", "-i", "pipe:0", "-fps_mode", "passthrough", "-enc_time_base", "1:"+strconv.Itoa(fps), "-threads", "4")
 	} else {

@@ -241,7 +241,7 @@ func scoreDocMatch(query SearchQuery, record docRecord, nameOnly bool) (bool, in
 
 	// A basename cannot contain a path separator. Avoid preparing/scoring it for
 	// mandatory path clauses; AND terms without separators still score normally.
-	if !strings.Contains(plan.raw, "/") && !(util.IsWindows() && strings.Contains(plan.raw, `\`)) {
+	if !strings.Contains(plan.raw, "/") && !(strings.Contains(plan.raw, `\`)) {
 		nameScore := maybeScoreFuzzy(record.name(), plan.raw, plan.usePinyin)
 		updateBest(nameScore.matched, nameScore.score+4000)
 	}

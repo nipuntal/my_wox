@@ -4,7 +4,6 @@ package query
 
 import (
 	"context"
-	"runtime"
 	"testing"
 
 	"wox/test/automationdriver"
@@ -42,9 +41,6 @@ func Test037LauncherToolbarMessageActionPanel(t *testing.T) {
 		waitToolbarPanelStatus(t, ctx, client, toolbarLongSmokeStatus, false)
 
 		modifier := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierMeta
-		}
 		if err := client.PressKey(ctx, woxui.Key("t"), modifier); err != nil {
 			t.Fatalf("open message panel by shortcut: %v", err)
 		}

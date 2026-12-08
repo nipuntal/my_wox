@@ -1,5 +1,3 @@
-//go:build windows || darwin || linux
-
 package window
 
 /*
@@ -10,7 +8,6 @@ import "C"
 import (
 	"encoding/json"
 	"errors"
-	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,7 +37,7 @@ func woxGoWebViewScriptResult(id C.uint64_t, value *C.char, failure *C.char) {
 		err = errors.New(C.GoString(failure))
 	}
 	result := C.GoString(value)
-	if runtime.GOOS == "windows" && err == nil {
+	if err == nil {
 		var decoded string
 		if json.Unmarshal([]byte(result), &decoded) == nil {
 			result = decoded

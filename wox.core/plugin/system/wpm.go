@@ -281,10 +281,7 @@ func sameLocalPluginDirectory(left string, right string) bool {
 	if left == right {
 		return true
 	}
-	if util.IsWindows() {
-		return strings.EqualFold(left, right)
-	}
-	return false
+	return strings.EqualFold(left, right)
 }
 
 func (w *WPMPlugin) loadDevPlugin(ctx context.Context, pluginDirectory string) {

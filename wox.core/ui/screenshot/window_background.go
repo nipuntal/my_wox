@@ -9,18 +9,15 @@ import (
 	"io"
 	"math"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"sync"
-	"time"
 	"wox/util/diagnostic"
+
+	"wox/util"
+	"wox/util/wallpaper"
 
 	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/tiff"
 	_ "golang.org/x/image/webp"
-	"wox/util"
-	"wox/util/wallpaper"
 )
 
 // screenshotWallpaperLoad owns decoded pixels until preparation consumes them or the editor cancels the load.
@@ -248,30 +245,7 @@ func loadScreenshotWallpaper(ctx context.Context) (image.Image, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if decodeErr == nil || runtime.GOOS != "darwin" {
-		return pixels, decodeErr
-	}
-	directory, err := os.MkdirTemp("", "wox-screenshot-wallpaper-*")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(directory)
-	output := filepath.Join(directory, "wallpaper.png")
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := exec.CommandContext(ctx, "/usr/bin/sips", "-s", "format", "png", path, "--out", output).Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, errors.New("cannot decode system wallpaper: " + decodeErr.Error())
-	}
-	file, err = os.Open(output)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	pixels, _, err = image.Decode(screenshotWallpaperReader{ctx: ctx, reader: file})
-	return pixels, err
+	return pixels, decodeErr
 }
 
 // screenshotWindowBackgroundPadding uses one fraction of each selection dimension, preserving its aspect ratio.

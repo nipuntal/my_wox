@@ -1,8 +1,6 @@
 package component
 
 import (
-	"runtime"
-
 	woxui "wox/ui/runtime"
 	woxwidget "wox/ui/widget"
 )
@@ -429,9 +427,6 @@ func demoToolbar(props LauncherDemoProps, height, windowRadius float32, alpha ui
 		more = "Actions"
 	}
 	modifier := "Ctrl"
-	if runtime.GOOS == "darwin" {
-		modifier = "Cmd"
-	}
 	keycap := func(label string, width float32, active, primary bool) woxwidget.Widget {
 		border := withAlpha(props.Theme.ToolbarText, demoScaledAlpha(float32(alpha)/255, 150))
 		fill := withAlpha(props.Theme.ToolbarText, demoScaledAlpha(float32(alpha)/255, 9))

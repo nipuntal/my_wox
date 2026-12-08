@@ -3,7 +3,6 @@ package filesearch
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 )
@@ -66,9 +65,6 @@ func rootMatcherPrefix(matchPath string) string {
 }
 
 func normalizeRootMatcherPath(path string) string {
-	if runtime.GOOS != "windows" {
-		return path
-	}
 	// Bug fix: Windows root matching must not depend on path casing from USN or
 	// fallback events. Normalizing once per candidate keeps matching cheap while
 	// retaining Windows' case-insensitive ownership semantics.

@@ -47,8 +47,6 @@ type SysPlugin struct {
 	commands             []SysCommand
 	commandSearchIndexMu sync.RWMutex
 	commandSearchIndexes map[i18n.LangCode][][]*fuzzymatch.PreparedText
-	// omarchyGuards re-checks Omarchy menu visibility without blocking a query.
-	omarchyGuards *omarchyGuardCache
 }
 
 type SysCommand struct {
@@ -130,9 +128,6 @@ func (r *SysPlugin) Init(ctx context.Context, initParams plugin.InitParams) {
 	if util.IsDev() {
 		r.commands = append(r.commands, r.buildDevCommands()...)
 	}
-	// Omarchy commands come from the installed menu, so they have to join the
-	// list before the search index is built.
-	r.appendOmarchyCommands(ctx)
 	r.commandsMu.RLock()
 	r.getCommandSearchIndex(ctx)
 	r.commandsMu.RUnlock()
@@ -695,9 +690,6 @@ func (r *SysPlugin) fixedVolumeCommand(percent int) SysCommand {
 func (r *SysPlugin) Query(ctx context.Context, query plugin.Query) plugin.QueryResponse {
 	r.commandsMu.RLock()
 	defer r.commandsMu.RUnlock()
-	if r.omarchyGuards != nil {
-		r.omarchyGuards.refreshIfStale(ctx)
-	}
 	if query.QueryHint != nil {
 		command, ok := r.findCommand("set-volume")
 		if !ok || !r.isCommandAvailable(command) {

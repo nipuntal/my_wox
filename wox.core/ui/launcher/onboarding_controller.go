@@ -6,14 +6,12 @@ import (
 	"wox/ui/contract"
 	woxui "wox/ui/runtime"
 	woxwidget "wox/ui/widget"
-	"wox/util/permission"
 )
 
 // onboardingServices is the Core surface the first-run guide and launcher migration use.
 type onboardingServices interface {
 	contract.LifecycleServices
 	contract.GeneralSettingsServices
-	contract.OnboardingSettingsServices
 	contract.HotkeyInteractionSettingsServices
 	contract.PluginCatalogSettingsServices
 	contract.PluginOperationSettingsServices
@@ -60,27 +58,22 @@ type onboardingController struct {
 	recordHotkeySettingsField  func(index int)
 	hotkeyConflictMessage      func(kind, value string) string
 	releaseDemoWallpaperLocked func()
-	openMacOSPermissionFlow    func(permissionType string) error
-	// permissionFlowTarget reports the permission the open macOS guide is waiting for, if any.
-	permissionFlowTarget func() permission.MacOSPermissionType
 
 	hotkeyRecordingUsesOnboardingWindow func() bool
 	onOnboardingWindowKey               func(woxui.KeyEvent) bool
 	onOnboardingWindowClosed            func()
 
-	view              *woxui.ManagedWindow
-	host              *woxwidget.Host
-	open              bool
-	step              int
-	choice            string
-	choiceAnchor      woxui.Rect
-	permissionStatus  contract.MacOSPermissionStatus
-	permissionLoading bool
-	pageError         string
-	queryHotkey       *onboardingQueryHotkeyState
-	plugins           onboardingPluginState
-	themes            onboardingThemeState
-	migration         onboardingMigrationState
+	view         *woxui.ManagedWindow
+	host         *woxwidget.Host
+	open         bool
+	step         int
+	choice       string
+	choiceAnchor woxui.Rect
+	pageError    string
+	queryHotkey  *onboardingQueryHotkeyState
+	plugins      onboardingPluginState
+	themes       onboardingThemeState
+	migration    onboardingMigrationState
 }
 
 // bindOnboarding supplies the guide's services, peer settings controllers and the
@@ -126,13 +119,6 @@ func (a *App) bindOnboarding() {
 	c.recordHotkeySettingsField = func(index int) { a.hotkeySettings.recordHotkeySettingsField(index) }
 	c.hotkeyConflictMessage = a.hotkeyRecording.hotkeyConflictMessage
 	c.releaseDemoWallpaperLocked = func() { a.themeSettings.releaseDemoWallpaperLocked() }
-	c.openMacOSPermissionFlow = a.openMacOSPermissionFlow
-	c.permissionFlowTarget = func() permission.MacOSPermissionType {
-		if a.permissionFlow == nil {
-			return ""
-		}
-		return a.permissionFlow.permissionType
-	}
 
 	c.hotkeyRecordingUsesOnboardingWindow = a.hotkeyRecordingUsesOnboardingWindow
 	c.onOnboardingWindowKey = a.onOnboardingWindowKey

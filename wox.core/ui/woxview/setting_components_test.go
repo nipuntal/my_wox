@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -21,9 +20,6 @@ func replaceFieldText(t *testing.T, host *widget.Host, id, text string) {
 		t.Fatalf("missing focus target %s", id)
 	}
 	modifier := ui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = ui.KeyModifierMeta
-	}
 	host.Key(ui.KeyEvent{Key: "a", Modifiers: modifier, Down: true})
 	host.TextInput(ui.TextInputEvent{Kind: ui.TextInputCommit, Text: text})
 }

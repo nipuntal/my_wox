@@ -1,5 +1,3 @@
-//go:build windows
-
 #include "native_windows.h"
 
 #include <UIAutomation.h>

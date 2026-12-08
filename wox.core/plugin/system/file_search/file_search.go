@@ -8,7 +8,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,7 +29,6 @@ import (
 	filesearchservicemgr "wox/util/filesearchservice/manager"
 	"wox/util/nativecontextmenu"
 	"wox/util/pathquery"
-	"wox/util/permission"
 	"wox/util/recentfiles"
 	"wox/util/shell"
 	"wox/util/trash"
@@ -378,10 +376,8 @@ func (c *FileSearchPlugin) Init(ctx context.Context, initParams plugin.InitParam
 	c.indexPolicy.SetIgnorePatterns(c.getConfiguredIgnorePatternValues(ctx))
 	c.indexPolicy.SetSkipHiddenFiles(c.getConfiguredSkipHiddenFiles(ctx))
 
-	if runtime.GOOS == "windows" {
-		filesearchservicemgr.GetStatus()
-	}
-	serviceRunning := runtime.GOOS == "windows" && filesearchservice.IsRunning()
+	filesearchservicemgr.GetStatus()
+	serviceRunning := filesearchservice.IsRunning()
 	engine, initErr := filesearch.NewEngineWithOptions(ctx, filesearch.EngineOptions{
 		Policy:        c.indexPolicy.toFilesearchPolicy(),
 		SkipNameIndex: serviceRunning && !c.isContentSearchEnabled(ctx),
@@ -446,9 +442,7 @@ func (c *FileSearchPlugin) Init(ctx context.Context, initParams plugin.InitParam
 	// on manager-side ignore behavior instead of blocking every search.
 	c.api.OnEnterPluginQuery(ctx, func(ctx context.Context) {
 		c.enterToolbarQuery()
-		if runtime.GOOS == "windows" {
-			c.refreshServiceUpdateNotice(ctx, filesearchservicemgr.GetStatus())
-		}
+		c.refreshServiceUpdateNotice(ctx, filesearchservicemgr.GetStatus())
 		c.syncToolbarMsg(ctx, false)
 	})
 	c.api.OnLeavePluginQuery(ctx, func(ctx context.Context) {
@@ -459,7 +453,7 @@ func (c *FileSearchPlugin) Init(ctx context.Context, initParams plugin.InitParam
 		c.resetToolbarMsgState()
 	})
 
-	if runtime.GOOS == "windows" && !util.IsTestMode() {
+	if !util.IsTestMode() {
 		warmCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		c.recentCacheMu.Lock()
 		if c.recentWarmCancel != nil {
@@ -482,36 +476,34 @@ func (c *FileSearchPlugin) Init(ctx context.Context, initParams plugin.InitParam
 	}
 
 	c.syncUserRoots(ctx)
-	if runtime.GOOS == "windows" {
-		util.Go(ctx, "auto-update file index service", func() {
-			status := filesearchservicemgr.GetStatus()
-			c.refreshServiceUpdateNotice(ctx, status)
-			if status.State != filesearchservice.StateUpdateReady {
-				return
-			}
-			util.GetLogger().Info(ctx, fmt.Sprintf("updating file index service from %s to %s", status.InstalledVersion, status.EmbeddedVersion))
-			if err := filesearchservicemgr.Execute(ctx, "update"); err != nil {
-				util.GetLogger().Warn(ctx, "failed to update file index service automatically: "+diagnostic.ErrorKind(err))
-				return
-			}
-			c.serviceSyncMu.Lock()
-			defer c.serviceSyncMu.Unlock()
-			generation := c.nextContentSearchGeneration()
-			c.stopContentCrawlWork()
-			defer c.requestContentCrawl(ctx, generation)
-			if err := c.engine.RefreshNativeNameIndex(ctx); err != nil {
-				util.GetLogger().Warn(ctx, "updated file index service could not start its source: "+diagnostic.ErrorKind(err))
-				return
-			}
-			if !c.isContentSearchEnabled(ctx) {
-				c.engine.DisableLocalNameIndex()
-			} else {
-				c.syncUserRoots(ctx)
-			}
-			util.GetLogger().Info(ctx, "file index service updated automatically to "+status.EmbeddedVersion)
-			c.refreshServiceUpdateNotice(ctx, filesearchservicemgr.GetStatus())
-		})
-	}
+	util.Go(ctx, "auto-update file index service", func() {
+		status := filesearchservicemgr.GetStatus()
+		c.refreshServiceUpdateNotice(ctx, status)
+		if status.State != filesearchservice.StateUpdateReady {
+			return
+		}
+		util.GetLogger().Info(ctx, fmt.Sprintf("updating file index service from %s to %s", status.InstalledVersion, status.EmbeddedVersion))
+		if err := filesearchservicemgr.Execute(ctx, "update"); err != nil {
+			util.GetLogger().Warn(ctx, "failed to update file index service automatically: "+diagnostic.ErrorKind(err))
+			return
+		}
+		c.serviceSyncMu.Lock()
+		defer c.serviceSyncMu.Unlock()
+		generation := c.nextContentSearchGeneration()
+		c.stopContentCrawlWork()
+		defer c.requestContentCrawl(ctx, generation)
+		if err := c.engine.RefreshNativeNameIndex(ctx); err != nil {
+			util.GetLogger().Warn(ctx, "updated file index service could not start its source: "+diagnostic.ErrorKind(err))
+			return
+		}
+		if !c.isContentSearchEnabled(ctx) {
+			c.engine.DisableLocalNameIndex()
+		} else {
+			c.syncUserRoots(ctx)
+		}
+		util.GetLogger().Info(ctx, "file index service updated automatically to "+status.EmbeddedVersion)
+		c.refreshServiceUpdateNotice(ctx, filesearchservicemgr.GetStatus())
+	})
 
 	// Initialize content index if enabled. Full crawl requests are debounced and
 	// serialized; the incremental hook is installed before the crawl so changes
@@ -635,9 +627,6 @@ func (c *FileSearchPlugin) HandleSettingAction(ctx context.Context, actionID str
 
 // fileIndexServiceSetting maps current SCM state into the Windows-only settings row.
 func (c *FileSearchPlugin) fileIndexServiceSetting() definition.PluginSettingDefinitionItem {
-	if runtime.GOOS != "windows" {
-		return definition.PluginSettingDefinitionItem{}
-	}
 	status := filesearchservicemgr.GetStatus()
 	value := &definition.PluginSettingValueService{
 		Key: fileIndexServiceSettingKey, Title: "i18n:plugin_file_setting_service_title", Description: "i18n:plugin_file_setting_service_description",
@@ -1124,7 +1113,7 @@ func (c *FileSearchPlugin) queryRecentFiles(ctx context.Context, query plugin.Qu
 		results = recentFilesToSearchResults(items, skipHidden)
 		// Spotlight can return no rows when indexing is disabled. Keep OS recents
 		// authoritative otherwise, and leave Windows/Linux recent-file behavior intact.
-		fallback = runtime.GOOS == "darwin" && (err != nil || len(items) == 0)
+		fallback = false
 		if fallback && ctx.Err() == nil {
 			results, err = c.engine.RecentModified(ctx, fileSearchRecentResultLimit, func(item filesearch.SearchResult) bool {
 				if skipHidden && isHiddenFileSearchPath(item.Path) {
@@ -1517,22 +1506,20 @@ func (c *FileSearchPlugin) buildFileSearchResultActions(ctx context.Context, ite
 	// Bug fix: Linux only has file-manager-specific fallbacks here, not a true
 	// native system context menu. Hide the action when the platform cannot
 	// deliver the behavior promised by the label instead of showing a no-op.
-	if nativecontextmenu.IsSupported() {
-		actions = append(actions, plugin.QueryResultAction{
-			Name: "i18n:plugin_file_show_context_menu",
-			Icon: icons.Get(icons.ActionContextMenu),
-			Action: func(ctx context.Context, actionContext plugin.ActionContext) {
-				c.api.Log(ctx, plugin.LogLevelInfo, "showing file context menu")
-				err := nativecontextmenu.ShowContextMenu(item.Path)
-				if err != nil {
-					c.api.Log(ctx, plugin.LogLevelError, "open file context menu failed: "+diagnostic.ErrorKind(err))
-					c.api.ShowToastMsg(ctx, plugin.ShowToastMsgOption{Message: err.Error()})
-				}
-			},
-			Hotkey:                 util.PrimaryHotkey("m"),
-			PreventHideAfterAction: true,
-		})
-	}
+	actions = append(actions, plugin.QueryResultAction{
+		Name: "i18n:plugin_file_show_context_menu",
+		Icon: icons.Get(icons.ActionContextMenu),
+		Action: func(ctx context.Context, actionContext plugin.ActionContext) {
+			c.api.Log(ctx, plugin.LogLevelInfo, "showing file context menu")
+			err := nativecontextmenu.ShowContextMenu(item.Path)
+			if err != nil {
+				c.api.Log(ctx, plugin.LogLevelError, "open file context menu failed: "+diagnostic.ErrorKind(err))
+				c.api.ShowToastMsg(ctx, plugin.ShowToastMsgOption{Message: err.Error()})
+			}
+		},
+		Hotkey:                 util.PrimaryHotkey("m"),
+		PreventHideAfterAction: true,
+	})
 
 	actions = append(actions,
 		// Feature addition: manual full reindex belongs in the action panel
@@ -1824,7 +1811,7 @@ func resolveFileSearchResultIcon(ctx context.Context, result filesearch.SearchRe
 	// That fallback work was the main reason logs showed 30ms+ end-to-end latency
 	// even when file search itself had already finished within the single-digit budget.
 	extension := strings.ToLower(strings.TrimSpace(filepath.Ext(result.Path)))
-	if util.IsWindows() && extension == ".exe" {
+	if extension == ".exe" {
 		// Executables have individual embedded icons; resolve them lazily so
 		// extracting artwork does not delay the search results.
 		return common.NewWoxImageLazyLoadCandidate(common.NewWoxImageFileIcon(result.Path), common.ResultListIconSize)
@@ -1856,12 +1843,7 @@ func resolveFileSearchMacAppBundleIcon(ctx context.Context, directoryPath string
 }
 
 func shouldResolveFileSearchMacAppBundleIcon(directoryPath string) bool {
-	if !util.IsMacOS() {
-		return false
-	}
-
-	cleanPath := strings.TrimRight(strings.TrimSpace(directoryPath), string(filepath.Separator))
-	return strings.EqualFold(filepath.Ext(cleanPath), ".app")
+	return false
 }
 
 func shouldUseFileSearchImageThumbnail(filePath string) bool {
@@ -1918,7 +1900,7 @@ func (c *FileSearchPlugin) NativeVolumeRoots() []string {
 }
 
 func (c *FileSearchPlugin) usesServiceFilenameIndex() bool {
-	return runtime.GOOS == "windows" && filesearchservice.IsRunning()
+	return filesearchservice.IsRunning()
 }
 
 func (c *FileSearchPlugin) getEffectiveContentRootPaths(ctx context.Context) []string {
@@ -2243,7 +2225,7 @@ func (c *FileSearchPlugin) buildToolbarMsgFromStatus(ctx context.Context, status
 	icon := icons.Get(icons.ActionRunAsAdministrator)
 	progress := (*int)(nil)
 	indeterminate := false
-	hasPermissionError := util.IsMacOS() && isFileAccessPermissionError(status.LastError)
+	hasPermissionError := false
 	if status.IsIndexing {
 		if shouldSuppressShortIncrementalToolbar(status) {
 			return plugin.ToolbarMsg{}, false
@@ -2869,14 +2851,6 @@ func (c *FileSearchPlugin) toolbarMsgActions(ctx context.Context, status filesea
 		return nil
 	}
 	actions := []plugin.ToolbarMsgAction{}
-	if hasPermissionError && util.IsMacOS() {
-		actions = append(actions, plugin.ToolbarMsgAction{
-			Id: "open-privacy", Name: "i18n:plugin_file_status_open_privacy_settings", Icon: icons.Get(icons.ActionRunAsAdministrator), Hotkey: util.PrimaryHotkey("enter"),
-			Action: func(ctx context.Context, _ plugin.ToolbarMsgActionContext) {
-				permission.OpenPrivacySecuritySettings(ctx)
-			},
-		})
-	}
 	actions = append(actions, plugin.ToolbarMsgAction{
 		Id: "open-settings", Name: "i18n:plugin_file_status_open_settings", Icon: icons.Get(icons.ActionSettings), PreventHideAfterAction: true,
 		Action: func(ctx context.Context, _ plugin.ToolbarMsgActionContext) {

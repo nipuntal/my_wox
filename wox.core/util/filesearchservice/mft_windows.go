@@ -1,12 +1,11 @@
-//go:build windows
-
 package filesearchservice
 
 import (
 	"encoding/binary"
 	"fmt"
-	"golang.org/x/sys/windows"
 	"unicode/utf16"
+
+	"golang.org/x/sys/windows"
 )
 
 const (

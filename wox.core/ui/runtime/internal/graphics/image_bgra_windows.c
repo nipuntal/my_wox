@@ -1,5 +1,3 @@
-//go:build windows
-
 #include "image_bgra_windows.h"
 
 // Desktop capture's fourth byte is padding, so detached RGBA must always be opaque.

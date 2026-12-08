@@ -258,9 +258,6 @@ func TestReconcileInterruptedPluginUpgrades(t *testing.T) {
 func TestDiscoveryLeavesUnsupportedPluginOnDisk(t *testing.T) {
 	initSingleFileTestLocation(t)
 	osName := "darwin"
-	if util.IsMacOS() {
-		osName = "windows"
-	}
 	pluginDir := filepath.Join(util.GetLocation().GetPluginDirectory(), "unsupported@1.0.0")
 	require.NoError(t, os.MkdirAll(pluginDir, 0755))
 	path := filepath.Join(pluginDir, "plugin.json")

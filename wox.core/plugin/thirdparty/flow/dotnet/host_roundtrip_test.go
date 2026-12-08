@@ -16,9 +16,6 @@ import (
 )
 
 func TestDotNetPluginRoundTrip(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("dotnet flow host runs on Windows")
-	}
 	sdk := dotnetSDKPath()
 	dotnet, err := exec.LookPath("dotnet")
 	if sdk == "" || err != nil {
@@ -160,9 +157,6 @@ func (b *recordingBridge) waitResults(t *testing.T, title string) recordedResult
 }
 
 func TestDotNetPluginResultUpdate(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("dotnet flow host runs on Windows")
-	}
 	sdk := dotnetSDKPath()
 	dotnet, err := exec.LookPath("dotnet")
 	if sdk == "" || err != nil {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"wox/common"
@@ -18,9 +17,7 @@ func TestCommandExistsCachesAvailability(t *testing.T) {
 	directory := t.TempDir()
 	t.Setenv("PATH", directory)
 	command := "wox-command-exists-test"
-	if runtime.GOOS == "windows" {
-		command += ".exe"
-	}
+	command += ".exe"
 	path := filepath.Join(directory, command)
 	if err := os.WriteFile(path, nil, 0755); err != nil {
 		t.Fatal(err)

@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"unicode/utf8"
 	"wox/util"
@@ -120,118 +119,43 @@ func loadFirstSystemOpenTypeFont(paths []string) *opentype.Font {
 }
 
 func screenshotEditorFallbackFontPaths(bold bool) []string {
-	switch runtime.GOOS {
-	case "darwin":
-		if bold {
-			return []string{
-				"/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-				"/System/Library/Fonts/HelveticaNeue.ttc",
-				"/System/Library/Fonts/Helvetica.ttc",
-				"/System/Library/Fonts/SFNS.ttf",
-				"/System/Library/Fonts/Supplemental/Arial.ttf",
-			}
-		}
+	fontsDir := filepath.Join(screenshotEditorWindowsDirectory(), "Fonts")
+	if bold {
 		return []string{
-			"/System/Library/Fonts/SFNS.ttf",
-			"/System/Library/Fonts/Helvetica.ttc",
-			"/System/Library/Fonts/Supplemental/Arial.ttf",
-			"/System/Library/Fonts/PingFang.ttc",
-		}
-	case "windows":
-		fontsDir := filepath.Join(screenshotEditorWindowsDirectory(), "Fonts")
-		if bold {
-			return []string{
-				filepath.Join(fontsDir, "segoeuib.ttf"),
-				filepath.Join(fontsDir, "arialbd.ttf"),
-				filepath.Join(fontsDir, "msyhbd.ttc"),
-				filepath.Join(fontsDir, "msyhbd.ttf"),
-				filepath.Join(fontsDir, "segoeui.ttf"),
-				filepath.Join(fontsDir, "arial.ttf"),
-			}
-		}
-		return []string{
+			filepath.Join(fontsDir, "segoeuib.ttf"),
+			filepath.Join(fontsDir, "arialbd.ttf"),
+			filepath.Join(fontsDir, "msyhbd.ttc"),
+			filepath.Join(fontsDir, "msyhbd.ttf"),
 			filepath.Join(fontsDir, "segoeui.ttf"),
 			filepath.Join(fontsDir, "arial.ttf"),
-			filepath.Join(fontsDir, "tahoma.ttf"),
-			filepath.Join(fontsDir, "calibri.ttf"),
 		}
-	default:
-		var queries []string
-		var known []string
-		if bold {
-			queries = []string{"sans-serif:bold", "DejaVu Sans:bold"}
-			known = []string{
-				"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-				"/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-				"/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-				"/usr/share/fonts/noto/NotoSans-Bold.ttf",
-			}
-		} else {
-			queries = []string{"sans-serif", "DejaVu Sans"}
-			known = []string{
-				"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-				"/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-				"/usr/share/fonts/TTF/DejaVuSans.ttf",
-				"/usr/share/fonts/noto/NotoSans-Regular.ttf",
-			}
-		}
-		paths := make([]string, 0, len(queries)+len(known))
-		for _, query := range queries {
-			if path, err := screenshotEditorFontconfigFile(query); err == nil && path != "" {
-				paths = append(paths, path)
-			}
-		}
-		return append(paths, known...)
+	}
+	return []string{
+		filepath.Join(fontsDir, "segoeui.ttf"),
+		filepath.Join(fontsDir, "arial.ttf"),
+		filepath.Join(fontsDir, "tahoma.ttf"),
+		filepath.Join(fontsDir, "calibri.ttf"),
 	}
 }
 
 func screenshotEditorExportFontPaths() []string {
 	paths := make([]string, 0, 24)
-	if runtime.GOOS == "linux" {
-		paths = append(paths, screenshotEditorFontconfigFiles()...)
-	}
 	return append(paths, screenshotEditorWellKnownFontPaths()...)
 }
 
 func screenshotEditorWellKnownFontPaths() []string {
-	switch runtime.GOOS {
-	case "darwin":
-		return []string{
-			"/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-			"/Library/Fonts/Arial Unicode.ttf",
-			"/System/Library/Fonts/PingFang.ttc",
-			"/System/Library/Fonts/STHeiti Light.ttc",
-			"/System/Library/Fonts/Hiragino Sans GB.ttc",
-			"/System/Library/Fonts/Supplemental/Songti.ttc",
-			"/System/Library/Fonts/AppleSDGothicNeo.ttc",
-		}
-	case "windows":
-		fontsDir := filepath.Join(screenshotEditorWindowsDirectory(), "Fonts")
-		return []string{
-			filepath.Join(fontsDir, "msyh.ttc"),
-			filepath.Join(fontsDir, "msyh.ttf"),
-			filepath.Join(fontsDir, "msjh.ttc"),
-			filepath.Join(fontsDir, "msjh.ttf"),
-			filepath.Join(fontsDir, "simsun.ttc"),
-			filepath.Join(fontsDir, "simhei.ttf"),
-			filepath.Join(fontsDir, "malgun.ttf"),
-			filepath.Join(fontsDir, "msgothic.ttc"),
-			filepath.Join(fontsDir, "YuGothM.ttc"),
-			filepath.Join(fontsDir, "arialuni.ttf"),
-		}
-	default:
-		return []string{
-			"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-			"/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
-			"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-			"/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
-			"/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
-			"/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-			"/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
-			"/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
-			"/usr/share/fonts/truetype/arphic/uming.ttc",
-			"/usr/share/fonts/opentype/source-han-sans/SourceHanSansCN-Regular.otf",
-		}
+	fontsDir := filepath.Join(screenshotEditorWindowsDirectory(), "Fonts")
+	return []string{
+		filepath.Join(fontsDir, "msyh.ttc"),
+		filepath.Join(fontsDir, "msyh.ttf"),
+		filepath.Join(fontsDir, "msjh.ttc"),
+		filepath.Join(fontsDir, "msjh.ttf"),
+		filepath.Join(fontsDir, "simsun.ttc"),
+		filepath.Join(fontsDir, "simhei.ttf"),
+		filepath.Join(fontsDir, "malgun.ttf"),
+		filepath.Join(fontsDir, "msgothic.ttc"),
+		filepath.Join(fontsDir, "YuGothM.ttc"),
+		filepath.Join(fontsDir, "arialuni.ttf"),
 	}
 }
 

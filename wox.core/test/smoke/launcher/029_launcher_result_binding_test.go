@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -84,7 +83,7 @@ func Test029LauncherResultBinding(t *testing.T) {
 }
 
 func resultBindingHotkeySupported() bool {
-	return runtime.GOOS == "windows"
+	return true
 }
 
 func queryResultBindingFixture(t *testing.T, ctx context.Context, client *automationdriver.Client) woxwidget.AutomationSnapshot {

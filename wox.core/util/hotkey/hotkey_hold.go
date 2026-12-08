@@ -2,7 +2,6 @@ package hotkey
 
 import (
 	"fmt"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -453,11 +452,6 @@ func holdModifierKeyDown(key keyboard.Key) bool {
 // currentKey is skipped because GetAsyncKeyState can still report the previous
 // state for the key that produced this hook event.
 func reconcileStuckHoldModifiers(currentKey keyboard.Key) {
-	// Linux queries only one evdev device, so its result cannot invalidate raw
-	// events from other keyboards. Keep this recovery specific to Windows.
-	if runtime.GOOS != "windows" {
-		return
-	}
 	for key := range holdModifierRecorderKeys {
 		if !holdModifierPressed[key] || holdModifierKeysRelated(key, currentKey) {
 			continue

@@ -246,7 +246,7 @@ func run(caseSelector, suite string) (int, error) {
 		}
 		// This case must start Wox while another process owns its configured hotkey.
 		var occupiedHotkey *utilhotkey.Hotkey
-		if target.dir == "test/smoke/setting/hotkeywarning" && runtime.GOOS == "windows" {
+		if target.dir == "test/smoke/setting/hotkeywarning" {
 			if err := process.Close(); err != nil {
 				retainSuiteDirectory = true
 				return 1, fmt.Errorf("close Wox before hotkey conflict: %w", err)
@@ -669,10 +669,7 @@ func (target smokeTarget) importPath() string {
 
 // suiteControlAddress isolates launches and keeps Unix filenames short for macOS's socket path limit.
 func suiteControlAddress(suiteDirectory string, launchNumber int) string {
-	if runtime.GOOS == "windows" {
-		return fmt.Sprintf(`\\.\pipe\WoxSupervisor-%s-%d`, filepath.Base(suiteDirectory), launchNumber)
-	}
-	return filepath.Join(suiteDirectory, fmt.Sprintf("sv%d.sock", launchNumber))
+	return fmt.Sprintf(`\\.\pipe\WoxSupervisor-%s-%d`, filepath.Base(suiteDirectory), launchNumber)
 }
 
 // smokePackageUsesSupervisor reports packages whose Wox process must be the supervisor's child.
@@ -689,9 +686,7 @@ func smokePackageUsesSupervisor(dir string) bool {
 // binaryName is the file go test -c -o <dir> writes for this package.
 func (target smokeTarget) binaryName() string {
 	name := filepath.Base(target.dir) + ".test"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
+	name += ".exe"
 	return name
 }
 

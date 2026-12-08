@@ -1,5 +1,3 @@
-//go:build windows
-
 package screenshot
 
 import (
@@ -13,10 +11,11 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/lxn/win"
 	woxui "wox/ui/runtime"
 	"wox/util"
 	"wox/util/screen"
+
+	"github.com/lxn/win"
 )
 
 // restoreScreenshotDocumentDesktop uses the same physical desktop surface as a fresh capture.

@@ -4,16 +4,11 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
 	"wox/common"
 	"wox/plugin"
-	"wox/util"
 )
 
 const systemGlancePluginId = common.GlancePluginID
@@ -113,18 +108,7 @@ func (p *GlancePlugin) Glance(ctx context.Context, request plugin.GlanceRequest)
 }
 
 func (p *GlancePlugin) batteryGlance(ctx context.Context) (plugin.GlanceItem, bool) {
-	// Battery is a system-specific signal. Returning no item when no battery can
-	// be detected keeps desktop machines from showing stale or misleading data.
-	if util.IsMacOS() {
-		return p.macOSBatteryGlance(ctx)
-	}
-	if util.IsLinux() {
-		return p.linuxBatteryGlance(ctx)
-	}
-	if util.IsWindows() {
-		return p.windowsBatteryGlance(ctx)
-	}
-	return plugin.GlanceItem{}, false
+	return p.windowsBatteryGlance(ctx)
 }
 
 func (p *GlancePlugin) cpuGlance(ctx context.Context) (plugin.GlanceItem, bool) {
@@ -206,68 +190,6 @@ func clampPercent(percent float64) float64 {
 		return 0
 	}
 	return math.Max(0, math.Min(100, percent))
-}
-
-func (p *GlancePlugin) macOSBatteryGlance(ctx context.Context) (plugin.GlanceItem, bool) {
-	output, err := exec.CommandContext(ctx, "pmset", "-g", "batt").Output()
-	if err != nil {
-		return plugin.GlanceItem{}, false
-	}
-	outputText := string(output)
-	match := regexp.MustCompile(`(\d+)%`).FindStringSubmatch(outputText)
-	if len(match) < 2 {
-		return p.macOSPowerSourceGlance(outputText)
-	}
-	text := match[1] + "%"
-	tooltip := p.macOSBatteryTooltip(text, outputText)
-	return plugin.GlanceItem{Id: "battery", Text: text, Icon: common.NewWoxImageSvg(glanceBatterySvg), Tooltip: tooltip}, true
-}
-
-func (p *GlancePlugin) macOSPowerSourceGlance(output string) (plugin.GlanceItem, bool) {
-	// Bug fix: desktop Macs and some docks report an AC power source without a
-	// battery percentage. Showing the selected Glance as AC is more useful than
-	// dropping the row and leaving settings with a dash.
-	cleanOutput := strings.TrimSpace(strings.ReplaceAll(output, "\n", " "))
-	if strings.Contains(cleanOutput, "AC Power") {
-		return plugin.GlanceItem{Id: "battery", Text: "AC", Icon: common.NewWoxImageSvg(glancePlugSvg), Tooltip: "Plugged in"}, true
-	}
-	if strings.Contains(cleanOutput, "Battery Power") {
-		return plugin.GlanceItem{Id: "battery", Text: "BAT", Icon: common.NewWoxImageSvg(glanceBatterySvg), Tooltip: "Battery percent unknown"}, true
-	}
-	return plugin.GlanceItem{}, false
-}
-
-func (p *GlancePlugin) macOSBatteryTooltip(text string, output string) string {
-	// pmset returns a diagnostic sentence with battery ids and presence flags.
-	// Glance tooltips are small UI labels, so keep only the state users can act
-	// on instead of exposing the raw command output.
-	cleanOutput := strings.TrimSpace(strings.ReplaceAll(output, "\n", " "))
-	parts := []string{text}
-	if statusMatch := regexp.MustCompile(`%;\s*([^;]+);`).FindStringSubmatch(cleanOutput); len(statusMatch) >= 2 {
-		parts = append(parts, strings.TrimSpace(statusMatch[1]))
-	}
-	if remainingMatch := regexp.MustCompile(`;\s*([^;]+ remaining)`).FindStringSubmatch(cleanOutput); len(remainingMatch) >= 2 {
-		parts = append(parts, strings.TrimSpace(remainingMatch[1]))
-	}
-	return joinBatteryTooltipParts(parts...)
-}
-
-func (p *GlancePlugin) linuxBatteryGlance(ctx context.Context) (plugin.GlanceItem, bool) {
-	paths, err := filepath.Glob("/sys/class/power_supply/BAT*/capacity")
-	if err != nil || len(paths) == 0 {
-		return plugin.GlanceItem{}, false
-	}
-	capacity, err := os.ReadFile(paths[0])
-	if err != nil {
-		return plugin.GlanceItem{}, false
-	}
-	text := strings.TrimSpace(string(capacity)) + "%"
-	statusPath := filepath.Join(filepath.Dir(paths[0]), "status")
-	status, _ := os.ReadFile(statusPath)
-	// Linux exposes battery status as a clean field already. Include the percent
-	// so the tooltip remains useful without becoming a second verbose data dump.
-	tooltip := joinBatteryTooltipParts(text, string(status))
-	return plugin.GlanceItem{Id: "battery", Text: text, Icon: common.NewWoxImageSvg(glanceBatterySvg), Tooltip: tooltip}, true
 }
 
 func joinBatteryTooltipParts(parts ...string) string {

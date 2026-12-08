@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"encoding/json"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -56,9 +55,6 @@ func TestRequirementSaveLabelIncludesPrimaryEnterHotkey(t *testing.T) {
 		return key
 	})
 	wantKey := "Ctrl"
-	if runtime.GOOS == "darwin" {
-		wantKey = "Cmd"
-	}
 	if !strings.HasPrefix(got, "Save (") || !strings.Contains(got, wantKey) || !strings.Contains(got, "Enter") {
 		t.Fatalf("save label = %q, want Save (%s+Enter)", got, wantKey)
 	}
@@ -67,9 +63,6 @@ func TestRequirementSaveLabelIncludesPrimaryEnterHotkey(t *testing.T) {
 func TestRequirementFormPrimaryEnterSavesWithoutFieldFocus(t *testing.T) {
 	app := bindTestApp(&App{})
 	event := woxui.KeyEvent{Key: woxui.KeyEnter, Modifiers: woxui.KeyModifierControl, Down: true}
-	if runtime.GOOS == "darwin" {
-		event.Modifiers = woxui.KeyModifierMeta
-	}
 	if app.requirements.onRequirementFormKey(event) {
 		t.Fatal("ctrl/cmd+enter must not save when no requirement form is visible")
 	}

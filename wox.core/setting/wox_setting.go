@@ -214,24 +214,12 @@ const (
 
 // DefaultActionPanelHotkey is the Action Hotkey for new installs.
 func DefaultActionPanelHotkey() string {
-	if util.IsWindows() {
-		return DefaultActionPanelHotkeyWindows
-	}
-	if util.IsMacOS() {
-		return DefaultActionPanelHotkeyMac
-	}
-	return DefaultActionPanelHotkeyLinux
+	return DefaultActionPanelHotkeyWindows
 }
 
 // LegacyActionPanelHotkey is the pre-customization Action Hotkey.
 func LegacyActionPanelHotkey() string {
-	if util.IsWindows() {
-		return LegacyActionPanelHotkeyWindows
-	}
-	if util.IsMacOS() {
-		return LegacyActionPanelHotkeyMac
-	}
-	return LegacyActionPanelHotkeyLinux
+	return LegacyActionPanelHotkeyWindows
 }
 
 // LegacyActionPanelHotkeyForPlatform returns the pre-customization shortcut for one OS.
@@ -464,15 +452,6 @@ type QueryCompletionFeedback struct {
 	LastAcceptedTimestamp int64
 }
 
-// defaultLinuxMainHotkey is Ctrl+Space on Linux, and Alt+Space on Omarchy.
-// Onboarding shows this platform default, so the guide does not offer Ctrl+Space there.
-func defaultLinuxMainHotkey() string {
-	if util.IsOmarchy() {
-		return "alt+space"
-	}
-	return "ctrl+space"
-}
-
 func NewWoxSetting(store *WoxSettingStore) *WoxSetting {
 	usePinYin := false
 	defaultLangCode := i18n.LangCodeEnUs
@@ -482,7 +461,7 @@ func NewWoxSetting(store *WoxSettingStore) *WoxSetting {
 	}
 
 	return &WoxSetting{
-		MainHotkey:                NewPlatformValue(store, "MainHotkey", "alt+space", "cmd+space", defaultLinuxMainHotkey()),
+		MainHotkey:                NewPlatformValue(store, "MainHotkey", "alt+space", "cmd+space", "ctrl+space"),
 		SelectionHotkey:           NewPlatformValue(store, "SelectionHotkey", "win+alt+space", "command+option+space", "ctrl+shift+j"),
 		RefinementHotkey:          NewPlatformValue(store, "RefinementHotkey", "ctrl+f", "command+f", "ctrl+f"),
 		ActionPanelHotkey:         NewPlatformValue(store, "ActionPanelHotkey", DefaultActionPanelHotkeyWindows, DefaultActionPanelHotkeyMac, DefaultActionPanelHotkeyLinux),

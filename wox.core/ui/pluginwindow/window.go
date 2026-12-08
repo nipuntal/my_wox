@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"runtime"
 	"wox/i18n"
 	"wox/plugin"
 	component "wox/ui/launcher/component"
@@ -127,9 +126,6 @@ func CreateWithWorkArea(id string, o plugin.CreateWindowOption, emit func(plugin
 	if boolValue(o.Window.PassThroughTransparent, false) {
 		if !boolValue(o.Window.Transparent, false) {
 			return nil, errors.New("transparent input passthrough requires a transparent window")
-		}
-		if runtime.GOOS != "windows" {
-			return nil, errors.New("transparent input passthrough is currently supported on Windows")
 		}
 	}
 	tree, err := prepareContent(o.Content)

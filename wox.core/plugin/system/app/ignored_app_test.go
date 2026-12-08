@@ -8,7 +8,6 @@ import (
 	"time"
 	"wox/plugin"
 	"wox/setting/definition"
-	"wox/util"
 )
 
 type recordingAppAPI struct {
@@ -103,7 +102,7 @@ func TestIgnoredAppMatchingPrefersPathForDuplicateShortcuts(t *testing.T) {
 	if !isIgnoredApp(appInfo{Name: "Chrome", Identity: "chrome.exe", Path: `C:\Users\me\Desktop\Chrome.lnk`}, ignored) {
 		t.Fatal("expected the hidden shortcut path to match")
 	}
-	if util.IsWindows() && !isIgnoredApp(appInfo{Name: "Chrome", Identity: "chrome.exe", Path: `c:\users\me\desktop\chrome.lnk`}, ignored) {
+	if !isIgnoredApp(appInfo{Name: "Chrome", Identity: "chrome.exe", Path: `c:\users\me\desktop\chrome.lnk`}, ignored) {
 		t.Fatal("expected Windows shortcut paths to match case-insensitively")
 	}
 	if isIgnoredApp(appInfo{

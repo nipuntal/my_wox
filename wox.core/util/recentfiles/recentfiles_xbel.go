@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -85,7 +84,7 @@ func fileURIToPath(href string) (string, bool) {
 	if path == "" {
 		return "", false
 	}
-	if runtime.GOOS == "windows" && strings.HasPrefix(path, "/") && len(path) >= 3 && path[2] == ':' {
+	if strings.HasPrefix(path, "/") && len(path) >= 3 && path[2] == ':' {
 		path = path[1:]
 	}
 	return filepath.Clean(path), true

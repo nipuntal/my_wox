@@ -1,7 +1,6 @@
 package setting
 
 import (
-	"runtime"
 	"testing"
 
 	"wox/database"
@@ -11,9 +10,6 @@ func TestRefinementHotkeyDefaultAndPlatformSync(t *testing.T) {
 	db := openSettingSyncDB(t)
 	settings := NewWoxSetting(NewWoxSettingStore(db))
 	want := "ctrl+f"
-	if runtime.GOOS == "darwin" {
-		want = "command+f"
-	}
 	if got := settings.RefinementHotkey.Get(); got != want {
 		t.Fatalf("default = %q, want %q", got, want)
 	}

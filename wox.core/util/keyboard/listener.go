@@ -17,11 +17,6 @@ var RawKeyboardDiagnostics = func() string { return "backend diagnostics unavail
 
 var reconcileRawKeyListenerAccessWithPermissionStatusPlatform = func(accessibilityGranted bool) error { return nil }
 
-// ReconcileRawKeyListenerAccessWithPermissionStatus applies a freshly probed macOS permission state to pending listeners.
-func ReconcileRawKeyListenerAccessWithPermissionStatus(accessibilityGranted bool) error {
-	return reconcileRawKeyListenerAccessWithPermissionStatusPlatform(accessibilityGranted)
-}
-
 type Modifier uint32
 
 const (
@@ -586,34 +581,8 @@ var isHyprlandGlobalHotkeyAvailablePlatform func(modifiers Modifier, key Key) (b
 
 var isCosmicGlobalHotkeyAvailablePlatform func(modifiers Modifier, key Key) (bool, error)
 
-// IsCosmicGlobalHotkeyAvailable checks the COSMIC desktop's effective shortcut configuration.
-func IsCosmicGlobalHotkeyAvailable(modifiers Modifier, key Key) (bool, error) {
-	if isCosmicGlobalHotkeyAvailablePlatform == nil {
-		return false, ErrGlobalHotkeysUnavailable
-	}
-	return isCosmicGlobalHotkeyAvailablePlatform(modifiers, key)
-}
-
 type globalHotkeyGroupRegistration struct {
 	registrations []HotkeyRegistration
-}
-
-// IsWaylandGlobalShortcutsPortalAvailable reports whether the Wayland
-// GlobalShortcuts portal is available as the active global-hotkey backend.
-func IsWaylandGlobalShortcutsPortalAvailable() bool {
-	if isWaylandGlobalShortcutsPortalAvailablePlatform == nil {
-		return false
-	}
-	return isWaylandGlobalShortcutsPortalAvailablePlatform()
-}
-
-// IsHyprlandGlobalHotkeyAvailable reports whether the active Hyprland config
-// already owns the requested key combination.
-func IsHyprlandGlobalHotkeyAvailable(modifiers Modifier, key Key) (bool, error) {
-	if isHyprlandGlobalHotkeyAvailablePlatform == nil {
-		return true, nil
-	}
-	return isHyprlandGlobalHotkeyAvailablePlatform(modifiers, key)
 }
 
 func RegisterGlobalHotkeys(specs []GlobalHotkeySpec) (HotkeyRegistration, error) {

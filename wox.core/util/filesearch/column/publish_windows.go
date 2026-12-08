@@ -1,5 +1,3 @@
-//go:build windows
-
 package column
 
 import "golang.org/x/sys/windows"

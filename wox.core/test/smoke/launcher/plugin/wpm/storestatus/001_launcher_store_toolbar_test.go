@@ -7,7 +7,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -179,9 +178,6 @@ func Test001LauncherStoreToolbar(t *testing.T) {
 		waitResult(storeQuery, name)
 		waitStoreOrder(name, otherName)
 		primary := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			primary = woxui.KeyModifierMeta
-		}
 		if err := client.PressKey(ctx, woxui.Key("f"), primary); err != nil {
 			t.Fatal(err)
 		}

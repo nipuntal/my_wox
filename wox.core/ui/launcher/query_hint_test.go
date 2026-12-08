@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"context"
-	"runtime"
 	"testing"
 	"wox/common"
 	"wox/ui/contract"
@@ -41,9 +40,6 @@ func TestQueryHintWordDeletionRestoresTemplate(t *testing.T) {
 	a.querySession.installQueryHint(filled)
 	a.querySession.editor.SetCaret(len([]rune(filled.PlainText())))
 	modifier := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = woxui.KeyModifierAlt
-	}
 	for i := 0; i < 2; i++ {
 		a.querySession.editor.HandleKey(woxui.KeyEvent{Key: woxui.KeyBackspace, Modifiers: modifier, Down: true})
 		a.querySession.query.QueryText = a.querySession.updateQueryHintText(a.querySession.editor.State().Text)

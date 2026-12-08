@@ -1,7 +1,6 @@
 package launcher
 
 import (
-	"runtime"
 	"testing"
 	"time"
 
@@ -69,9 +68,6 @@ func TestQuickSelectModifierAndDigitHelpers(t *testing.T) {
 		t.Fatal("quick select digits should accept 1-9 only")
 	}
 	event := woxui.KeyEvent{Key: woxui.KeyAlt, Modifiers: woxui.KeyModifierAlt, Down: true}
-	if runtime.GOOS == "darwin" {
-		event = woxui.KeyEvent{Key: woxui.KeyMeta, Modifiers: woxui.KeyModifierMeta, Down: true}
-	}
 	if !isQuickSelectModifierKeyOnly(event) {
 		t.Fatal("platform hold modifier should start quick select")
 	}
@@ -185,9 +181,6 @@ func TestQuickSelectHoldWaitsBeforeActivating(t *testing.T) {
 }
 
 func quickSelectModifierEvent(down bool) woxui.KeyEvent {
-	if runtime.GOOS == "darwin" {
-		return woxui.KeyEvent{Key: woxui.KeyMeta, Modifiers: woxui.KeyModifierMeta, Down: down}
-	}
 	return woxui.KeyEvent{Key: woxui.KeyAlt, Modifiers: woxui.KeyModifierAlt, Down: down}
 }
 

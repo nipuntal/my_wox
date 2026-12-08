@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"wox/plugin"
 	"wox/setting"
@@ -260,14 +259,7 @@ func (n *PythonHost) UnloadPlugin(ctx context.Context, metadata plugin.Metadata)
 }
 
 func collectPythonPaths() []string {
-	switch runtime.GOOS {
-	case "windows":
-		return collectPythonPathsForWindows()
-	case "darwin":
-		return collectPythonPathsForDarwin()
-	default:
-		return collectPythonPathsForLinux()
-	}
+	return collectPythonPathsForWindows()
 }
 
 func getPythonExecutableVersion(ctx context.Context, pythonPath string) (*semver.Version, error) {
@@ -291,34 +283,7 @@ func getPythonExecutableVersion(ctx context.Context, pythonPath string) (*semver
 }
 
 func defaultPythonExecutableNames() []string {
-	if runtime.GOOS == "windows" {
-		return []string{"python", "python3"}
-	}
-
-	return []string{"python3", "python"}
-}
-
-func collectPythonPathsForDarwin() []string {
-	paths := []string{
-		"/opt/homebrew/bin/python3",
-		"/usr/local/bin/python3",
-		"/usr/bin/python3",
-		"/usr/local/python3",
-	}
-	paths = append(paths, collectPythonPathsFromPyenvUnix()...)
-	paths = append(paths, collectMisePaths("python")...)
-	return util.UniqueStrings(paths)
-}
-
-func collectPythonPathsForLinux() []string {
-	paths := []string{
-		"/usr/local/bin/python3",
-		"/usr/bin/python3",
-		"/usr/local/python3",
-	}
-	paths = append(paths, collectPythonPathsFromPyenvUnix()...)
-	paths = append(paths, collectMisePaths("python")...)
-	return util.UniqueStrings(paths)
+	return []string{"python", "python3"}
 }
 
 func collectPythonPathsForWindows() []string {
@@ -350,25 +315,6 @@ func collectPythonPathsForWindows() []string {
 	candidates = append(candidates, collectPythonPathsFromPyenvWin()...)
 	candidates = append(candidates, collectMisePaths("python")...)
 	return util.UniqueStrings(candidates)
-}
-
-func collectPythonPathsFromPyenvUnix() []string {
-	pyenvPaths, _ := util.ExpandHomeDir("~/.pyenv/versions")
-	if !util.IsDirExists(pyenvPaths) {
-		return nil
-	}
-
-	versions, err := util.ListDir(pyenvPaths)
-	if err != nil {
-		return nil
-	}
-
-	var paths []string
-	for _, v := range versions {
-		paths = append(paths, filepath.Join(pyenvPaths, v, "bin", "python3"))
-	}
-
-	return paths
 }
 
 func collectPythonPathsFromPyenvWin() []string {

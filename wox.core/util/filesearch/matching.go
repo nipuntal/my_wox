@@ -72,10 +72,7 @@ func parseQuotedSearchQuery(query string) quotedSearchQuery {
 
 func normalizePath(path string) string {
 	cleaned := filepath.Clean(strings.TrimSpace(path))
-	if util.IsWindows() {
-		return strings.ToLower(cleaned)
-	}
-	return cleaned
+	return strings.ToLower(cleaned)
 }
 
 func compareSearchResults(a SearchResult, b SearchResult) int {

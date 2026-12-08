@@ -1,5 +1,3 @@
-//go:build windows
-
 package capture
 
 import "wox/ui/runtime/internal/graphics"

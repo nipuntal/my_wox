@@ -3,7 +3,6 @@ package woxview
 import (
 	"encoding/json"
 	"fmt"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -99,9 +98,6 @@ func TestSpanStateSelection(t *testing.T) {
 	set("")
 	statePixel(t, host, 2, 7, 17)
 	modifier := ui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = ui.KeyModifierMeta
-	}
 	host.Key(ui.KeyEvent{Key: "c", Modifiers: modifier, Down: true})
 	if clipboard.text != "hello 世界" {
 		t.Fatalf("selection lost after style removal: %q", clipboard.text)

@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -129,9 +128,7 @@ func runRecordingExportCommand(ctx context.Context, ffmpegPath string, args []st
 // recordingWebPEncoderPath accepts a packaged companion encoder before searching the development PATH.
 func recordingWebPEncoderPath(ffmpeg string) (string, error) {
 	executable := "img2webp"
-	if runtime.GOOS == "windows" {
-		executable += ".exe"
-	}
+	executable += ".exe"
 	encoder := filepath.Join(filepath.Dir(ffmpeg), executable)
 	if _, err := os.Stat(encoder); err != nil {
 		encoder, err = exec.LookPath(executable)

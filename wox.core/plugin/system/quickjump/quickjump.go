@@ -451,7 +451,7 @@ func (c *QuickJumpPlugin) buildDirectoryEntryResult(ctx context.Context, query p
 	// A directory query can return thousands of paths. Extract native icons only
 	// when their rows become visible, including custom icons on macOS app bundles.
 	var icon common.WoxImage
-	if isDir && !(util.IsMacOS() && strings.EqualFold(filepath.Ext(title), ".app")) {
+	if isDir {
 		icon = icons.Get(icons.PluginFolder)
 	} else {
 		icon = common.NewWoxImageLazyLoadCandidate(common.NewWoxImageFileIcon(fullPath), common.ResultListIconSize)
@@ -792,54 +792,38 @@ func (c *QuickJumpPlugin) getCurrentFileExplorerPath(ctx context.Context, env pl
 		}
 	}
 
-	if util.IsMacOS() {
-		activePathProbe := strings.TrimSpace(window.GetActiveFileExplorerPath())
-		pidPathProbe := strings.TrimSpace(window.GetFileExplorerPathByPid(env.ActiveWindowPid))
+	// Directory Opus listers are not Shell windows; read the source tab through dopusrt.
+	if opusLister, ok := findDirectoryOpusLister(env.ActiveWindowPid, env.ActiveWindowId); ok {
+		opusPath := opusLister.sourcePath(ctx)
+		c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from Directory Opus lister: pid=%d windowId=%q pathKind=%s", env.ActiveWindowPid, env.ActiveWindowId, diagnostic.PathKind(opusPath)))
+		return opusPath
+	}
 
-		if activePathProbe != "" {
-			c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from active file explorer: pathKind=%s", diagnostic.PathKind(activePathProbe)))
-			return activePathProbe
-		}
-		if pidPathProbe != "" {
-			c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from file explorer by pid: pid=%d pathKind=%s", env.ActiveWindowPid, diagnostic.PathKind(pidPathProbe)))
-			return pidPathProbe
+	// After Quick Jump takes focus, GetForegroundWindow() is Wox. The
+	// captured Explorer HWND is the only safe window to query: probing
+	// sibling explorer.exe cabinets can crash Explorer if one owns a
+	// modal folder dialog.
+	if env.ActiveWindowPid > 0 && strings.TrimSpace(env.ActiveWindowId) != "" {
+		if capturedPath := strings.TrimSpace(window.GetFileExplorerPathByWindow(env.ActiveWindowPid, env.ActiveWindowId)); capturedPath != "" {
+			c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from captured window: pid=%d windowId=%q pathKind=%s", env.ActiveWindowPid, env.ActiveWindowId, diagnostic.PathKind(capturedPath)))
+			return capturedPath
 		}
 	}
 
-	if util.IsWindows() {
-		// Directory Opus listers are not Shell windows; read the source tab through dopusrt.
-		if opusLister, ok := findDirectoryOpusLister(env.ActiveWindowPid, env.ActiveWindowId); ok {
-			opusPath := opusLister.sourcePath(ctx)
-			c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from Directory Opus lister: pid=%d windowId=%q pathKind=%s", env.ActiveWindowPid, env.ActiveWindowId, diagnostic.PathKind(opusPath)))
-			return opusPath
-		}
+	// Prefer the actual foreground tab path on Windows 11 (tabs may share the same HWND).
+	if activePath := strings.TrimSpace(window.GetActiveFileExplorerPath()); activePath != "" {
+		c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from active file explorer: pathKind=%s", diagnostic.PathKind(activePath)))
+		return activePath
+	}
 
-		// After Quick Jump takes focus, GetForegroundWindow() is Wox. The
-		// captured Explorer HWND is the only safe window to query: probing
-		// sibling explorer.exe cabinets can crash Explorer if one owns a
-		// modal folder dialog.
-		if env.ActiveWindowPid > 0 && strings.TrimSpace(env.ActiveWindowId) != "" {
-			if capturedPath := strings.TrimSpace(window.GetFileExplorerPathByWindow(env.ActiveWindowPid, env.ActiveWindowId)); capturedPath != "" {
-				c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from captured window: pid=%d windowId=%q pathKind=%s", env.ActiveWindowPid, env.ActiveWindowId, diagnostic.PathKind(capturedPath)))
-				return capturedPath
-			}
-		}
-
-		// Prefer the actual foreground tab path on Windows 11 (tabs may share the same HWND).
-		if activePath := strings.TrimSpace(window.GetActiveFileExplorerPath()); activePath != "" {
-			c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from active file explorer: pathKind=%s", diagnostic.PathKind(activePath)))
-			return activePath
-		}
-
-		if pidPath := strings.TrimSpace(window.GetFileExplorerPathByPidAndWindowTitle(env.ActiveWindowPid, env.ActiveWindowTitle)); pidPath != "" {
-			c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from file explorer by pid/title: pid=%d pathKind=%s", env.ActiveWindowPid, diagnostic.PathKind(pidPath)))
-			return pidPath
-		}
+	if pidPath := strings.TrimSpace(window.GetFileExplorerPathByPidAndWindowTitle(env.ActiveWindowPid, env.ActiveWindowTitle)); pidPath != "" {
+		c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from file explorer by pid/title: pid=%d pathKind=%s", env.ActiveWindowPid, diagnostic.PathKind(pidPath)))
+		return pidPath
 	}
 
 	// Compatibility fallback for edge cases where open/save detection flag is false
 	// but the active PID still owns an open/save dialog.
-	if util.IsWindows() && !shouldUseDialogPath {
+	if !shouldUseDialogPath {
 		if dialogPath := c.resolveOpenSaveDialogPath(ctx, env); dialogPath != "" {
 			c.api.Log(ctx, plugin.LogLevelDebug, fmt.Sprintf("Explorer path resolved from file dialog compatibility fallback: pid=%d pathKind=%s", env.ActiveWindowPid, diagnostic.PathKind(dialogPath)))
 			return dialogPath
@@ -979,10 +963,7 @@ func (c *QuickJumpPlugin) isDirPath(path string) bool {
 
 func (c *QuickJumpPlugin) normalizePathKey(path string) string {
 	path = filepath.Clean(path)
-	if util.IsWindows() {
-		return strings.ToLower(path)
-	}
-	return path
+	return strings.ToLower(path)
 }
 
 // isCurrentPlatformQuickJumpPath reports whether path uses this OS's path shape
@@ -992,10 +973,7 @@ func isCurrentPlatformQuickJumpPath(path string) bool {
 	if path == "" {
 		return false
 	}
-	if util.IsWindows() {
-		return isWindowsQuickJumpPath(path)
-	}
-	return isUnixQuickJumpPath(path)
+	return isWindowsQuickJumpPath(path)
 }
 
 func isWindowsQuickJumpPath(path string) bool {
@@ -1312,10 +1290,6 @@ func (c *QuickJumpPlugin) startIntegrationRuntime(ctx context.Context) {
 			messageKey := "plugin_quickjump_hint_message_dialog"
 			// The old Windows renderer accepted points; DirectWrite uses DIPs.
 			fontSize := float32(10.0 * 96.0 / 72.0)
-			if util.IsMacOS() {
-				messageKey = "plugin_quickjump_hint_message_dialog_macos"
-				fontSize = 12
-			}
 
 			title := dialogWindowTitle(pid, dialogWindowId)
 			util.GetLogger().Info(localCtx, fmt.Sprintf("Explorer dialog hint: pid=%d dialogWindowId=%q", pid, dialogWindowId))
@@ -1476,14 +1450,10 @@ func (c *QuickJumpPlugin) startIntegrationRuntime(ctx context.Context) {
 					active = false
 					activePid = 0
 					c.quickSwitch.Invalidate()
-					if util.IsWindows() {
-						// Closing the secondary can briefly report another foreground window
-						// before the dialog focus retry succeeds. Keep the existing hint alive
-						// through that handoff so it does not close and recreate visibly.
-						scheduleDialogHintClose()
-					} else {
-						overlay.Close(quickJumpDialogHintOverlayName)
-					}
+					// Closing the secondary can briefly report another foreground window
+					// before the dialog focus retry succeeds. Keep the existing hint alive
+					// through that handoff so it does not close and recreate visibly.
+					scheduleDialogHintClose()
 					if !inHandoff() {
 						resetState()
 					}

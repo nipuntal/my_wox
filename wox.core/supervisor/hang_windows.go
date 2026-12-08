@@ -1,15 +1,14 @@
-//go:build windows
-
 package supervisor
 
 import (
 	"context"
 	"fmt"
-	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 var (

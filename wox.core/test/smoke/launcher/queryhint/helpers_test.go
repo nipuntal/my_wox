@@ -5,7 +5,6 @@ package queryhint
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -18,9 +17,6 @@ import (
 // Linux only registers it when pactl exists, and the CI image does not provide one.
 func skipVolumeHintOnLinux(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS == "linux" {
-		t.Skip("set volume query hint requires pactl, which is not available on Linux CI")
-	}
 }
 
 // enterVolumeHint uses real typing so the command matcher, hint and native editor participate.

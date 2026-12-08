@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"wox/plugin"
 	"wox/setting"
@@ -254,14 +253,7 @@ func (n *NodejsHost) UnloadPlugin(ctx context.Context, metadata plugin.Metadata)
 }
 
 func collectNodejsPaths() []string {
-	switch runtime.GOOS {
-	case "windows":
-		return collectNodejsPathsForWindows()
-	case "darwin":
-		return collectNodejsPathsForDarwin()
-	default:
-		return collectNodejsPathsForLinux()
-	}
+	return collectNodejsPathsForWindows()
 }
 
 func getNodejsExecutableVersion(ctx context.Context, nodePath string) (*semver.Version, error) {
@@ -278,31 +270,6 @@ func getNodejsExecutableVersion(ctx context.Context, nodePath string) (*semver.V
 
 	util.GetLogger().Debug(ctx, fmt.Sprintf("resolved nodejs version: %s, pathKind=%s", installedVersion.String(), diagnostic.PathKind(nodePath)))
 	return installedVersion, nil
-}
-
-func collectNodejsPathsForDarwin() []string {
-	paths := []string{
-		"/opt/homebrew/bin/node",
-		"/usr/local/bin/node",
-		"/usr/bin/node",
-		"/usr/local/node",
-	}
-	paths = append(paths, collectNodejsPathsFromNvmUnix()...)
-	paths = append(paths, collectVoltaNodePaths()...)
-	paths = append(paths, collectMisePaths("node")...)
-	return util.UniqueStrings(paths)
-}
-
-func collectNodejsPathsForLinux() []string {
-	paths := []string{
-		"/usr/local/bin/node",
-		"/usr/bin/node",
-		"/usr/local/node",
-	}
-	paths = append(paths, collectNodejsPathsFromNvmUnix()...)
-	paths = append(paths, collectVoltaNodePaths()...)
-	paths = append(paths, collectMisePaths("node")...)
-	return util.UniqueStrings(paths)
 }
 
 func collectNodejsPathsForWindows() []string {
@@ -342,34 +309,6 @@ func collectNodejsPathsForWindows() []string {
 	return util.UniqueStrings(candidates)
 }
 
-func collectNodejsPathsFromNvmUnix() []string {
-	nvmDir := os.Getenv("NVM_DIR")
-	if nvmDir == "" {
-		var err error
-		nvmDir, err = util.ExpandHomeDir("~/.nvm")
-		if err != nil {
-			return nil
-		}
-	}
-
-	nodeVersions := filepath.Join(nvmDir, "versions", "node")
-	if !util.IsDirExists(nodeVersions) {
-		return nil
-	}
-
-	versions, err := util.ListDir(nodeVersions)
-	if err != nil {
-		return nil
-	}
-
-	var paths []string
-	for _, v := range versions {
-		paths = append(paths, filepath.Join(nodeVersions, v, "bin", "node"))
-	}
-
-	return paths
-}
-
 func collectVoltaNodePaths() []string {
 	voltaHome := os.Getenv("VOLTA_HOME")
 	if voltaHome == "" {
@@ -383,9 +322,7 @@ func collectVoltaNodePaths() []string {
 	}
 
 	binaryName := "node"
-	if runtime.GOOS == "windows" {
-		binaryName = "node.exe"
-	}
+	binaryName = "node.exe"
 
 	return []string{filepath.Join(voltaHome, "bin", binaryName)}
 }
@@ -396,12 +333,8 @@ func collectMisePaths(tool string) []string {
 	if dataDir == "" {
 		if xdgDataHome := os.Getenv("XDG_DATA_HOME"); xdgDataHome != "" {
 			dataDir = filepath.Join(xdgDataHome, "mise")
-		} else if runtime.GOOS == "windows" {
-			if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
-				dataDir = filepath.Join(localAppData, "mise")
-			}
-		} else if home, err := os.UserHomeDir(); err == nil {
-			dataDir = filepath.Join(home, ".local", "share", "mise")
+		} else if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
+			dataDir = filepath.Join(localAppData, "mise")
 		}
 	}
 	if dataDir == "" {
@@ -411,11 +344,9 @@ func collectMisePaths(tool string) []string {
 	if tool == "python" {
 		binaries = []string{filepath.Join("bin", "python3"), filepath.Join("bin", "python")}
 	}
-	if runtime.GOOS == "windows" {
-		binaries = []string{tool + ".exe"}
-		if tool == "python" {
-			binaries = append(binaries, "python3.exe")
-		}
+	binaries = []string{tool + ".exe"}
+	if tool == "python" {
+		binaries = append(binaries, "python3.exe")
 	}
 	// Keep alias paths intact so mise link entries continue to follow package-manager upgrades.
 	return util.CollectExecutables(filepath.Join(dataDir, "installs", tool), binaries, nil)

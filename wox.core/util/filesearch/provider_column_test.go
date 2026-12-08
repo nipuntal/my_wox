@@ -142,9 +142,6 @@ func TestColumnShortQueriesAndPinyin(t *testing.T) {
 // TestColumnRecycleBinRanksBelowOrdinaryFiles keeps short $I names from filling
 // the top K ahead of ordinary extension matches, without dropping them entirely.
 func TestColumnRecycleBinRanksBelowOrdinaryFiles(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("recycle bin ranking follows the Windows drive-root layout")
-	}
 	view := recycleBinColumnFixture(t, true)
 	limited, err := searchColumnView(context.Background(), view, SearchQuery{Raw: ".wox", DisablePinyin: true}, 1)
 	if err != nil || len(limited) != 1 || limited[0].Name != "Wox.Plugin.Spotify.wox" {

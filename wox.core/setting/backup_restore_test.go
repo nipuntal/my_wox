@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 )
@@ -144,12 +143,10 @@ func TestPluginBackupPath(t *testing.T) {
 	if pluginBackupPath(root, outside) {
 		t.Fatal("expected a path outside user data to fail the backup")
 	}
-	if runtime.GOOS == "windows" {
-		messyRoot := filepath.ToSlash(root)
-		messyFile := filepath.ToSlash(pluginFile)
-		if !pluginBackupPath(messyRoot, messyFile) {
-			t.Fatal("expected cleaned separators to still match plugins")
-		}
+	messyRoot := filepath.ToSlash(root)
+	messyFile := filepath.ToSlash(pluginFile)
+	if !pluginBackupPath(messyRoot, messyFile) {
+		t.Fatal("expected cleaned separators to still match plugins")
 	}
 }
 
@@ -300,17 +297,12 @@ func makeDirLink(t *testing.T, link, target string) {
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if runtime.GOOS == "windows" {
-		command := exec.Command("cmd", "/c", "mklink", "/J", link, target)
-		out, err := command.CombinedOutput()
-		if err != nil {
-			t.Fatalf("mklink /J: %v: %s", err, out)
-		}
-		return
+	command := exec.Command("cmd", "/c", "mklink", "/J", link, target)
+	out, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("mklink /J: %v: %s", err, out)
 	}
-	if err := os.Symlink(target, link); err != nil {
-		t.Fatal(err)
-	}
+	return
 }
 
 func TestDurationUntilNextLocalMidnight(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -197,9 +196,7 @@ func (r *AIChatPlugin) SaveChatProject(ctx context.Context, project common.AICha
 			return project, fmt.Errorf("%s: %s", r.projectError(ctx, "invalid_directory"), directory)
 		}
 		key := path
-		if runtime.GOOS == "windows" {
-			key = strings.ToLower(key)
-		}
+		key = strings.ToLower(key)
 		if !seen[key] {
 			directories = append(directories, path)
 			seen[key] = true

@@ -1,5 +1,3 @@
-//go:build windows || darwin || linux
-
 package window
 
 import (

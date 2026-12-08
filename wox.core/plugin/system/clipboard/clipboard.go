@@ -2024,7 +2024,7 @@ func (c *ClipboardPlugin) restoreImageRecordToClipboard(ctx context.Context, rec
 	}
 
 	// On Windows, also load DIB data from cache for better performance in pasting to apps
-	if util.IsWindows() {
+	{
 		dibPath := c.getDibCachePath(record.ID)
 		if util.IsFileExists(dibPath) {
 			pngData, pngErr := os.ReadFile(record.FilePath)
@@ -2243,9 +2243,6 @@ func (c *ClipboardPlugin) getDibCachePath(id string) string {
 }
 
 func (c *ClipboardPlugin) saveDibCache(ctx context.Context, img image.Image, recordID string) {
-	if !util.IsWindows() {
-		return
-	}
 
 	if err := writeDIBCache(c.getDibCachePath(recordID), img); err != nil {
 		c.api.Log(ctx, plugin.LogLevelError, fmt.Sprintf("failed to save dib cache: %s", diagnostic.ErrorKind(err)))

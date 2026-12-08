@@ -3,7 +3,6 @@ package hotkey
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"sort"
 	"sync"
 	"time"
@@ -347,7 +346,7 @@ func (s *recordingRawState) HandleEvent(event keyboard.RawKeyEvent) bool {
 
 	s.mu.Lock()
 	if s.allowed[hotkeyKindCapsLockCombo] {
-		key, capsConsume := s.capsTracker.HandleEvent(event, runtime.GOOS == "darwin")
+		key, capsConsume := s.capsTracker.HandleEvent(event, false)
 		consume = consume || capsConsume
 		if key != keyboard.KeyUnknown {
 			recorded = append(recorded, recordedHotkey{Hotkey: capsLockComboToHotkeyString(key), Kind: hotkeyKindCapsLockCombo})
@@ -700,14 +699,8 @@ func genericModifierString(key keyboard.Key) string {
 	case keyboard.KeyShift:
 		return "shift"
 	case keyboard.KeyAlt:
-		if runtime.GOOS == "darwin" {
-			return "option"
-		}
 		return "alt"
 	case keyboard.KeySuper:
-		if runtime.GOOS == "darwin" {
-			return "cmd"
-		}
 		return "win"
 	default:
 		return ""

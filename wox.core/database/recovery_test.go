@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -113,9 +112,6 @@ func TestStartupResumesPreparedEmptyFallback(t *testing.T) {
 }
 
 func TestStartupResumesRecoveryWithDifferentWindowsPathCase(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("Windows paths compare case-insensitively")
-	}
 	t.Setenv("PATH", "")
 	ctx := context.Background()
 	root := t.TempDir()

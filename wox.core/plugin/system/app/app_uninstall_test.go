@@ -181,7 +181,7 @@ func TestBuildAppActionsIncludesUninstallOnWindows(t *testing.T) {
 	}
 
 	if hasUninstall != util.IsWindows() {
-		t.Fatalf("uninstall action presence = %t, want %t", hasUninstall, util.IsWindows())
+		t.Fatalf("uninstall action presence = %t, want %t", hasUninstall, true)
 	}
 }
 
@@ -197,7 +197,7 @@ func TestBuildAppActionsIncludesUninstallOnMac(t *testing.T) {
 		}
 	}
 	if hasUserUninstall != util.IsMacOS() {
-		t.Fatalf("user app uninstall action presence = %t, want %t", hasUserUninstall, util.IsMacOS())
+		t.Fatalf("user app uninstall action presence = %t, want %t", hasUserUninstall, false)
 	}
 
 	systemActions := plugin.buildAppActions(appInfo{Path: "/System/Applications/Calculator.app"}, "Calculator", nil)

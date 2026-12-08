@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -117,10 +116,7 @@ func wpmLocalDirectoryRowCount(t *testing.T, ctx context.Context, client *automa
 func wpmPathsEqual(left, right string) bool {
 	left = filepath.Clean(strings.TrimSpace(left))
 	right = filepath.Clean(strings.TrimSpace(right))
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(left, right)
-	}
-	return left == right
+	return strings.EqualFold(left, right)
 }
 
 func wpmNodeHasPath(node woxui.AccessibilityNode, path string) bool {

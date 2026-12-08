@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -471,9 +470,6 @@ func TestDeferredFilePreviewUsesBoundedCacheAndRemoteLoadHotkey(t *testing.T) {
 	applied := make(chan func(), 1)
 	app.uiCall = func(fn func()) error { applied <- fn; return nil }
 	modifier := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = woxui.KeyModifierMeta
-	}
 	if !app.onFilePreviewKey(woxui.KeyEvent{Key: "l", Modifiers: modifier, Down: true}) {
 		t.Fatal("remote file preview did not handle its load hotkey")
 	}

@@ -14,8 +14,6 @@ import (
 	"wox/updater"
 	"wox/util"
 	"wox/util/diagnostic"
-	"wox/util/hotkey"
-	"wox/util/permission"
 	"wox/util/shell"
 )
 
@@ -64,17 +62,6 @@ func RunDoctorChecks(ctx context.Context) []DoctorCheckResult {
 		checkTriggerKeywordConflicts(ctx),
 	}
 
-	if util.IsMacOS() {
-		permissionStatus, err := permission.ProbeMacOSPermissionStatus(ctx)
-		if err != nil {
-			util.GetLogger().Warn(ctx, fmt.Sprintf("failed to run isolated macOS permission probe for Doctor: %s", diagnostic.ErrorKind(err)))
-			permissionStatus = permission.GetMacOSPermissionStatusDirect(ctx)
-		}
-		hasAccessibility := permissionStatus.Accessibility == permission.MacOSPermissionGranted
-		results = append(results, checkAccessibilityPermission(
-			hasAccessibility, hotkey.HasRegisteredCapsLockCombos(), permission.MacOSUsesDeviceControlAndDataAccess(),
-		))
-	}
 	if result, ok := checkGnomeTrayIndicator(ctx); ok {
 		results = append(results, result)
 	}
@@ -237,47 +224,6 @@ func checkWoxVersion(ctx context.Context) DoctorCheckResult {
 				})
 			},
 		}
-	}
-}
-
-// checkAccessibilityPermission describes the shortcut failure when a Caps Lock binding depends on this permission.
-func checkAccessibilityPermission(hasPermission, hasCapsLockCombos, usesCombinedSetting bool) DoctorCheckResult {
-	name := "i18n:plugin_doctor_accessibility"
-	grantedDescription := "i18n:plugin_doctor_accessibility_granted"
-	if usesCombinedSetting {
-		name = "i18n:plugin_doctor_device_control_and_data_access"
-		grantedDescription = "i18n:plugin_doctor_device_control_and_data_access_granted"
-	}
-
-	if !hasPermission {
-		description := "i18n:plugin_doctor_accessibility_required"
-		if hasCapsLockCombos {
-			description = "i18n:ui_hotkey_caps_lock_permission_required"
-		}
-		actionName := "i18n:plugin_doctor_accessibility_open_settings"
-		if hasCapsLockCombos || usesCombinedSetting {
-			actionName = "i18n:plugin_sys_open_system_settings"
-		}
-		return DoctorCheckResult{
-			Name:        name,
-			Type:        DoctorCheckAccessibility,
-			Passed:      false,
-			Description: description,
-			ActionName:  actionName,
-			Action: func(ctx context.Context, actionContext ActionContext) {
-				GetPluginManager().GetUI().OpenMacOSPermissionFlow(ctx, string(permission.MacOSPermissionAccessibility))
-			},
-		}
-	}
-
-	return DoctorCheckResult{
-		Name:        name,
-		Type:        DoctorCheckAccessibility,
-		Passed:      hasPermission,
-		Description: grantedDescription,
-		ActionName:  "",
-		Action: func(ctx context.Context, actionContext ActionContext) {
-		},
 	}
 }
 

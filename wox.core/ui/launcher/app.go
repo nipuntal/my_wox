@@ -503,9 +503,6 @@ type App struct {
 	visible             bool
 	cancelIdleImageTrim context.CancelFunc
 	show                showAppParams
-	// permissionFlow remembers which Wox windows the macOS permission guide hid so
-	// they can be restored when System Settings is closed.
-	permissionFlow *macOSPermissionFlowHost
 	// bottomAnchorY keeps QueryBoxAtBottom windows from drifting when DPI
 	// round-trips make Bounds().Height slightly larger than the logical height
 	// we last requested.
@@ -1555,19 +1552,6 @@ func (a *App) applyWindowBoundsWithPlacement(useShowPosition bool) error {
 
 // applyWindowBoundsOnUI prevents an older hotkey layout from overwriting newer query results.
 func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
-	if runtime.GOOS == "darwin" && a.window != nil {
-		controls := woxui.TitleBarControls{}
-		snapshot := viewSnapshot{
-			show: a.show, results: a.resultList.results, selected: a.resultList.selected, layout: a.previews.selectedPreviewLayout(),
-			chatFullscreen: a.chat.chatFullscreen, webViewFullscreen: a.webView.webViewFullscreen, terminalFullscreen: a.terminal.terminalFullscreen,
-		}
-		if launcherPreviewTitleBarVisible(snapshot) {
-			controls = woxui.TitleBarControls{Height: launcherview.SettingsTitleBarHeight, Close: true}
-		}
-		if err := a.window.SetTitleBarControls(controls); err != nil {
-			return err
-		}
-	}
 	params := a.show
 	results := a.resultList.results
 	resultCount := len(results)
@@ -1761,7 +1745,7 @@ func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
 	displays, listErr := screen.ListDisplays()
 	if listErr == nil {
 		displayID := ""
-		if useShowPosition && runtime.GOOS == "windows" {
+		if useShowPosition {
 			displayID = params.Position.DisplayID
 		}
 		var displayErr error
@@ -1771,7 +1755,7 @@ func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
 		if displayErr != nil {
 			util.GetLogger().Warn(context.Background(), fmt.Sprintf("launcher-display resolve failed: showPos=%t requested=%+v error=%v", useShowPosition, requested, displayErr))
 		}
-		if runtime.GOOS == "windows" && requestedHeight <= 0 && targetDisplay.Scale > 0 {
+		if requestedHeight <= 0 && targetDisplay.Scale > 0 {
 			// Auto height must fit all measured content. Rounding down a fraction
 			// of a physical pixel makes a full result row look scrollable.
 			autoHeightScale = float32(targetDisplay.Scale)
@@ -2428,9 +2412,6 @@ func selectableIndex(results []queryResult) int {
 // Cmd+Up/Down document caret movement, and Control elsewhere to avoid
 // Mission Control and desktop switching.
 func queryGroupJumpModifier() woxui.KeyModifiers {
-	if runtime.GOOS == "darwin" {
-		return woxui.KeyModifierAlt
-	}
 	return woxui.KeyModifierControl
 }
 

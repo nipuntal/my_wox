@@ -131,12 +131,9 @@ func TestInstallAtomicPublication(t *testing.T) {
 			if err != nil || !validated {
 				t.Fatalf("installation: %v", err)
 			}
-			info, err := os.Stat(path)
+			_, err = os.Stat(path)
 			if err != nil {
 				t.Fatal(err)
-			}
-			if runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
-				t.Fatal("binary is not executable")
 			}
 			for _, name := range []string{"README", "LICENSE"} {
 				if _, err := os.Stat(filepath.Join(destination, name)); err != nil {

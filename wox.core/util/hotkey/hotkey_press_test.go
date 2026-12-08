@@ -1,15 +1,12 @@
 package hotkey
 
 import (
-	"runtime"
 	"testing"
 	"wox/util/keyboard"
 )
 
 func TestModifierPressTrackerDarwinCapsComboDoesNotStick(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("macOS reports Caps Lock as a toggle")
-	}
+	t.Skip("macOS reports Caps Lock as a toggle")
 	for _, physicalAvailable := range []bool{false, true} {
 		tracker := newModifierPressTracker()
 		tracker.Register([]keyboard.Key{keyboard.KeyRightCtrl})
@@ -22,9 +19,7 @@ func TestModifierPressTrackerDarwinCapsComboDoesNotStick(t *testing.T) {
 }
 
 func TestModifierPressTrackerDarwinRejectsModifierWhileCapsPhysicallyHeld(t *testing.T) {
-	if runtime.GOOS != "darwin" {
-		t.Skip("requires macOS physical Caps Lock state")
-	}
+	t.Skip("requires macOS physical Caps Lock state")
 	tracker := newModifierPressTracker()
 	tracker.Register([]keyboard.Key{keyboard.KeyRightCtrl})
 	tracker.HandleEvent(keyboard.RawKeyEvent{Type: keyboard.EventTypeKeyDown, Key: keyboard.KeyRightCtrl, NativeCapsLockStateAvailable: true, NativeCapsLockPressed: true}, neverDelayModifierPress, 100)
@@ -34,9 +29,6 @@ func TestModifierPressTrackerDarwinRejectsModifierWhileCapsPhysicallyHeld(t *tes
 // TestModifierPressTrackerRecoversLostWindowsReleases keeps Win+L from
 // leaving the launcher's single-Win shortcut canceled after unlocking.
 func TestModifierPressTrackerRecoversLostWindowsReleases(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("native state reconciliation is Windows-only")
-	}
 	previous := isPressModifierPhysicallyPressed
 	t.Cleanup(func() { isPressModifierPhysicallyPressed = previous })
 	isPressModifierPhysicallyPressed = func(keyboard.Key) bool { return false }
@@ -172,9 +164,6 @@ func assertModifierPress(t *testing.T, triggered []modifierPressTrigger, expecte
 
 // TestUnknownNativeKeys verifies independent releases and recovery after a lost release.
 func TestUnknownNativeKeys(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("Windows reconciliation")
-	}
 	previous := isPressNativeKeyPressed
 	defer func() { isPressNativeKeyPressed = previous }()
 	held := map[uint32]bool{0x24: true, 0x23: true}

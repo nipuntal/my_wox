@@ -1,12 +1,11 @@
-//go:build windows
-
 package column
 
 import (
 	"errors"
-	"golang.org/x/sys/windows"
 	"os"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // releasePages evicts only this clean file mapping, never the process heap.

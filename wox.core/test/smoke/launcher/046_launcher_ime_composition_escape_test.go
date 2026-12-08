@@ -1,4 +1,4 @@
-//go:build wox_ui_smoke && windows
+//go:build wox_ui_smoke
 
 package query
 

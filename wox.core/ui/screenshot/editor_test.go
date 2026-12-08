@@ -9,7 +9,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -238,7 +237,7 @@ func TestScreenshotSizeDialogKeyboardAndLayout(t *testing.T) {
 	if fieldCount != 2 {
 		t.Fatalf("editable fields = %d, want 2", fieldCount)
 	}
-	if runtime.GOOS == "windows" {
+	{
 		displayList := &DisplayList{}
 		dialog.draw(displayList, frame)
 		renderer, _ := woxui.NewSoftwareRenderer(int(frame.Size.Width), int(frame.Size.Height))
@@ -1796,9 +1795,6 @@ func TestScreenshotEditorTextToolDragsFromDashedFrame(t *testing.T) {
 }
 
 func screenshotEditorPrimaryModifier() KeyModifiers {
-	if runtime.GOOS == "darwin" {
-		return KeyModifierMeta
-	}
 	return KeyModifierControl
 }
 

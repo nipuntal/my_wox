@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -22,9 +21,6 @@ func Test007ResultSelectionUndo(t *testing.T) {
 	smoke.Case(t, func(ctx context.Context, client *automationdriver.Client) {
 		smoke.ShowLauncher(t, ctx, client)
 		modifier := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierMeta
-		}
 		listQuery := "wox-smoke list-500 preview"
 		gridQuery := "wox-smoke grid-500 "
 		smoke.SetLauncherQueryAndWaitComplete(t, ctx, client, listQuery)

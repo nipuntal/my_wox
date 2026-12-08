@@ -2,7 +2,6 @@ package hotkey
 
 import (
 	"fmt"
-	"runtime"
 	"sync"
 	"time"
 	"wox/util"
@@ -36,19 +35,12 @@ func newCapsLockComboTracker() *capsLockComboTracker {
 
 func (t *capsLockComboTracker) HandleEvent(event keyboard.RawKeyEvent, allowCapsLockReplay bool) (keyboard.Key, bool) {
 	if event.Key == keyboard.KeyCapsLock {
-		if runtime.GOOS == "darwin" {
-			return t.handleDarwinCapsLockEvent(event, allowCapsLockReplay)
-		}
 		// Both Windows and Linux use the same capture-and-restore approach:
 		// capture the CapsLock state on key-down, then explicitly set the
 		// target state on key-up. On Linux, the system also sees the raw
 		// CapsLock events (evdev is read-only), so the restore step toggles
 		// the state back if a combo was triggered.
 		return t.handleStateCaptureCapsLockEvent(event, allowCapsLockReplay)
-	}
-
-	if runtime.GOOS == "darwin" {
-		return t.handleDarwinNonCapsLockEvent(event, allowCapsLockReplay)
 	}
 
 	return t.handleDefaultNonCapsLockEvent(event)
@@ -117,29 +109,6 @@ func (t *capsLockComboTracker) handleStateCaptureCapsLockEvent(event keyboard.Ra
 
 	allowSetState := allowCapsLockStateUpdate && t.capsLockStateCaptured
 
-	if runtime.GOOS == "linux" {
-		// On Linux, the system already toggled CapsLock on key-down.
-		// If a combo was triggered, toggle back to undo the system's toggle.
-		// If CapsLock was pressed alone, leave the system's toggle as-is.
-		shouldUndoToggle := t.comboTriggered
-		t.resetCapsSequence()
-		if allowSetState && shouldUndoToggle {
-			if event.UndoCapsLockToggle != nil {
-				event.UndoCapsLockToggle()
-				return keyboard.KeyUnknown, true
-			}
-			// On Linux, the CapsLock undo press is injected via /dev/uinput,
-			// which creates a separate virtual keyboard device. Our evdev
-			// listener only reads physical keyboard devices (/dev/input/event*),
-			// so it never sees the injected events. This means we do NOT need
-			// the passthroughCapsEvents mechanism (unlike Windows where the
-			// WH_KEYBOARD_LL hook sees injected events from the same device).
-			currentState := keyboard.IsCapsLockEnabled()
-			setCapsLockStateAsync(!currentState, "linux-undo-caps-toggle")
-		}
-		return keyboard.KeyUnknown, true
-	}
-
 	// Windows: the system never toggled (event was consumed). Set the target
 	// state explicitly.
 	targetState := t.capsLockStateBefore
@@ -170,165 +139,6 @@ func (t *capsLockComboTracker) handleDefaultNonCapsLockEvent(event keyboard.RawK
 
 	t.pressedKeys[event.Key] = true
 	return event.Key, true
-}
-
-func (t *capsLockComboTracker) handleDarwinCapsLockEvent(event keyboard.RawKeyEvent, allowCapsLockStateUpdate bool) (keyboard.Key, bool) {
-	now := util.GetSystemTimestamp()
-	if t.ignoreCapsEventsUntil > 0 && now <= t.ignoreCapsEventsUntil {
-		return keyboard.KeyUnknown, false
-	}
-
-	// When the IOHID physical keyboard monitor is available, use it to
-	// determine the physical Caps Lock key state (the gold standard).
-	// When it is NOT available (some keyboards/macOS versions don't deliver
-	// Caps Lock HID events), fall back to the kCGEventFlagsChanged toggle
-	// event itself: EventTypeKeyDown means Caps Lock was toggled ON (key
-	// pressed), EventTypeKeyUp means it was toggled OFF (key pressed again).
-	iohidAvailable := event.NativeCapsLockStateAvailable
-
-	if !t.capsPressed {
-		// Start combo mode.
-		if iohidAvailable {
-			// IOHID path: trust the physical key state.
-			if !event.NativeCapsLockPressed {
-				return keyboard.KeyUnknown, false
-			}
-		} else {
-			// Fallback path: only start on a toggle-ON event (KeyDown).
-			// A KeyUp event here means Caps Lock is being toggled OFF and
-			// we were not in combo mode, so just let it pass through.
-			if event.Type != keyboard.EventTypeKeyDown {
-				return keyboard.KeyUnknown, false
-			}
-		}
-
-		t.capsPressed = true
-		t.comboTriggered = false
-		t.capsPressedAt = now
-		t.capsLockStateCaptured = true
-		t.capsLockStateBefore = event.Type != keyboard.EventTypeKeyDown
-		t.capsLockStateRestored = false
-		t.pressedKeys = map[keyboard.Key]bool{}
-		return keyboard.KeyUnknown, true
-	}
-
-	// Caps Lock is already pressed (we're in combo mode). Another
-	// kCGEventFlagsChanged means the user pressed Caps Lock again to
-	// toggle it OFF. End the current combo sequence.
-	if t.comboTriggered {
-		t.finishDarwinCapsLockComboSequence(allowCapsLockStateUpdate, "caps-state-transition")
-		return keyboard.KeyUnknown, true
-	}
-
-	// Caps Lock was pressed but no combo key was pressed – the user
-	// toggled Caps Lock off without using it as a modifier. Reset the
-	// combo state and consume the event. The system has already toggled
-	// the state back, which matches capsLockStateBefore, so no explicit
-	// restoration is needed. Consuming prevents other apps from seeing
-	// a toggle-OFF event without a corresponding toggle-ON.
-	t.resetCapsSequence()
-	return keyboard.KeyUnknown, true
-}
-
-// handleDarwinNonCapsLockEvent treats Caps Lock as a combo prefix even though macOS reports
-// Caps Lock as lock-state transitions instead of a normal physical down/up pair.
-func (t *capsLockComboTracker) handleDarwinNonCapsLockEvent(event keyboard.RawKeyEvent, allowCapsLockStateUpdate bool) (keyboard.Key, bool) {
-	if !t.capsPressed {
-		// Recovery path: a non-CapsLock key event arrived while we're not in
-		// combo mode. This can happen when a Caps Lock state transition
-		// reset the Go state while IOHID still reports the physical key as
-		// held. Only attempt recovery when IOHID is available.
-		if event.Type != keyboard.EventTypeKeyDown || !event.NativeCapsLockStateAvailable || !event.NativeCapsLockPressed {
-			return keyboard.KeyUnknown, false
-		}
-
-		t.capsPressed = true
-		t.comboTriggered = false
-		t.capsPressedAt = util.GetSystemTimestamp()
-		t.capsLockStateCaptured = false
-		t.capsLockStateBefore = false
-		t.capsLockStateRestored = false
-		t.pressedKeys = map[keyboard.Key]bool{}
-	}
-
-	if t.comboTriggered && len(t.pressedKeys) == 0 && !t.isDarwinCapsLockStillPressed(event) {
-		t.finishDarwinCapsLockComboSequence(allowCapsLockStateUpdate, "caps-released-before-next-key")
-		return keyboard.KeyUnknown, false
-	}
-
-	if event.Type == keyboard.EventTypeKeyUp {
-		if !t.comboTriggered {
-			return keyboard.KeyUnknown, false
-		}
-
-		delete(t.pressedKeys, event.Key)
-		if len(t.pressedKeys) == 0 {
-			t.finishDarwinCapsLockComboSequence(allowCapsLockStateUpdate, "combo-keys-released")
-		}
-		return keyboard.KeyUnknown, true
-	}
-
-	if !t.comboTriggered && !t.shouldTreatDarwinKeyAsCombo(event) {
-		t.resetCapsSequence()
-		return keyboard.KeyUnknown, false
-	}
-
-	t.comboTriggered = true
-	t.restoreDarwinCapsLockState(allowCapsLockStateUpdate, "combo-triggered")
-	if event.Key == keyboard.KeyUnknown || t.pressedKeys[event.Key] {
-		return keyboard.KeyUnknown, true
-	}
-
-	t.pressedKeys[event.Key] = true
-	return event.Key, true
-}
-
-// shouldTreatDarwinKeyAsCombo decides whether a non-CapsLock key event should
-// be treated as part of a Caps Lock combo. When the IOHID physical keyboard
-// monitor is available, it trusts the physical Caps Lock state. When IOHID is
-// not available, it trusts the Go-level capsPressed state set by
-// handleDarwinCapsLockEvent (the kCGEventFlagsChanged fallback path).
-func (t *capsLockComboTracker) shouldTreatDarwinKeyAsCombo(event keyboard.RawKeyEvent) bool {
-	if event.NativeCapsLockStateAvailable {
-		return event.NativeCapsLockPressed
-	}
-	// Fallback: if we're in combo mode (capsPressed was set by the
-	// flagsChanged event), treat the key as part of the combo.
-	return true
-}
-
-// isDarwinCapsLockStillPressed reports whether the physical Caps Lock key is
-// still held down. When IOHID is available, it trusts the physical state. When
-// IOHID is not available, it assumes the key is still pressed so that the combo
-// sequence ends via the normal "combo-keys-released" path instead of being
-// cut short prematurely.
-func (t *capsLockComboTracker) isDarwinCapsLockStillPressed(event keyboard.RawKeyEvent) bool {
-	if event.NativeCapsLockStateAvailable {
-		return event.NativeCapsLockPressed
-	}
-	// Fallback: assume still pressed; the combo will end when all combo
-	// keys are released (handled by the "combo-keys-released" path).
-	return true
-}
-
-// finishDarwinCapsLockComboSequence clears the synthetic Caps Lock combo state once the combo is no longer active.
-func (t *capsLockComboTracker) finishDarwinCapsLockComboSequence(allowCapsLockStateUpdate bool, reason string) {
-	if t.comboTriggered {
-		t.restoreDarwinCapsLockState(allowCapsLockStateUpdate, reason)
-	}
-	t.resetCapsSequence()
-}
-
-// restoreDarwinCapsLockState undoes the native Caps toggle caused by using Caps Lock as a combo prefix.
-func (t *capsLockComboTracker) restoreDarwinCapsLockState(allowCapsLockStateUpdate bool, reason string) {
-	if !allowCapsLockStateUpdate || !t.capsLockStateCaptured || t.capsLockStateRestored {
-		return
-	}
-
-	targetState := t.capsLockStateBefore
-	t.capsLockStateRestored = true
-	t.ignoreCapsEventsUntil = util.GetSystemTimestamp() + darwinSyntheticCapsEventIgnoreMs
-	setCapsLockStateAsync(targetState, reason)
 }
 
 func setCapsLockStateAsync(targetState bool, reason string) {
@@ -417,20 +227,10 @@ func ensureCapsLockComboListener() error {
 			util.Go(util.NewTraceContext(), "caps lock hotkey callback", func() {
 				// Other platforms retain their release/replay ordering. Windows can start
 				// capture while Caps is held, provided the action does not inject keys.
-				if runtime.GOOS == "windows" && callback.canTriggerBeforeRelease != nil && callback.canTriggerBeforeRelease() {
+				if callback.canTriggerBeforeRelease != nil && callback.canTriggerBeforeRelease() {
 					util.GetLogger().Debug(util.NewTraceContext(), fmt.Sprintf("caps-lock callback triggered before release: hotkey=%s", capsLockComboToHotkeyString(triggeredKey)))
 				} else {
 					waitForCapsLockComboRelease(triggeredKey)
-				}
-				// On Linux/Wayland, the system sees the combo key (e.g. 'A')
-				// because evdev is read-only, so it types a stray character
-				// into the focused input field. Inject a Backspace via uinput
-				// to delete it before showing the Wox UI.
-				if runtime.GOOS == "linux" {
-					if err := keyboard.SimulateBackspace(); err != nil {
-						util.GetLogger().Warn(util.NewTraceContext(), fmt.Sprintf(
-							"failed to delete stray combo character: %s", err.Error()))
-					}
 				}
 				callback.callback()
 			})
@@ -509,11 +309,9 @@ func waitForCapsLockComboRelease(triggeredKey keyboard.Key) {
 		// Windows suppresses consumed keys before GetAsyncKeyState sees them.
 		// Wait for our hook's key-up state too, or it will swallow synthetic Copy.
 		hookPressed = false
-		if runtime.GOOS == "windows" {
-			capsLockComboMu.Lock()
-			hookPressed = capsLockComboState.capsPressed
-			capsLockComboMu.Unlock()
-		}
+		capsLockComboMu.Lock()
+		hookPressed = capsLockComboState.capsPressed
+		capsLockComboMu.Unlock()
 		capsPressed = keyboard.IsKeyPressed(keyboard.KeyCapsLock)
 		keyPressed = triggeredKey != keyboard.KeyUnknown && keyboard.IsKeyPressed(triggeredKey)
 		if !hookPressed && !capsPressed && !keyPressed {

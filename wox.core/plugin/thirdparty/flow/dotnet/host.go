@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 
@@ -53,11 +52,6 @@ func (h *Host) Start(ctx context.Context) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.started {
-		return nil
-	}
-	if runtime.GOOS != "windows" {
-		h.dotnetErr = ".NET flow plugins are only supported on Windows."
-		h.started = true
 		return nil
 	}
 	h.dotnetPath, h.dotnetErr = findDotnet(ctx)
@@ -123,9 +117,6 @@ func (h *Host) RuntimeStatus(ctx context.Context) plugin.RuntimeHostStatus {
 
 // DiscoverMetadata reads C# and F# plugins from the user flow-jsonrpc directory.
 func (h *Host) DiscoverMetadata(ctx context.Context) ([]plugin.Metadata, error) {
-	if runtime.GOOS != "windows" {
-		return nil, nil
-	}
 	return MetadataFrom(ctx, manifest.CollectionDirectory())
 }
 

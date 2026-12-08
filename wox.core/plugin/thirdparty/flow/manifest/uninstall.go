@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 	"wox/util/diagnostic"
@@ -69,10 +68,8 @@ func flowPluginDirectoryIsChild(root, directory string) bool {
 		return false
 	}
 	compareRoot, compareDirectory := root, directory
-	if runtime.GOOS == "windows" {
-		compareRoot = strings.ToLower(root)
-		compareDirectory = strings.ToLower(directory)
-	}
+	compareRoot = strings.ToLower(root)
+	compareDirectory = strings.ToLower(directory)
 	relative, err := filepath.Rel(compareRoot, compareDirectory)
 	if err != nil || relative == "." || relative == "" {
 		return false

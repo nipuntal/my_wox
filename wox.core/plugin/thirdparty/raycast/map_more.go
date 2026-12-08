@@ -2,7 +2,6 @@ package raycast
 
 import (
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -112,10 +111,7 @@ func favoriteMatch(rows []favoriteRow, name string) (favoriteRow, bool) {
 func sameFavoritePath(left, right string) bool {
 	left = filepath.Clean(left)
 	right = filepath.Clean(right)
-	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-		return strings.EqualFold(left, right)
-	}
-	return left == right
+	return strings.EqualFold(left, right)
 }
 
 func resolveOpenWith(value string, platforms map[string]OpenWithPlatform) string {
@@ -124,19 +120,8 @@ func resolveOpenWith(value string, platforms map[string]OpenWithPlatform) string
 		return ""
 	}
 	if platform, ok := platforms[value]; ok {
-		switch runtime.GOOS {
-		case "windows":
-			if platform.Windows != "" {
-				return platform.Windows
-			}
-		case "darwin":
-			if platform.MacOS != "" {
-				return platform.MacOS
-			}
-		case "linux":
-			if platform.Linux != "" {
-				return platform.Linux
-			}
+		if platform.Windows != "" {
+			return platform.Windows
 		}
 	}
 	return value
@@ -404,9 +389,7 @@ func clipboardFileKey(paths []string) string {
 		if path == "" {
 			continue
 		}
-		if runtime.GOOS == "windows" {
-			path = strings.ToLower(path)
-		}
+		path = strings.ToLower(path)
 		parts = append(parts, path)
 	}
 	return strings.Join(parts, "\n")

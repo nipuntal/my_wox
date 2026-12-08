@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -130,7 +129,7 @@ func (f flowInstallation) pluginFromDirectory(ctx context.Context, directory str
 		return item
 	}
 	languageKind := manifest.LanguageKind(migrationFieldString(document, "Language"))
-	if languageKind == "" || (languageKind == manifest.KindDotNet && runtime.GOOS != "windows") {
+	if languageKind == "" {
 		return item
 	}
 	descriptor, err := manifest.Parse(directory)

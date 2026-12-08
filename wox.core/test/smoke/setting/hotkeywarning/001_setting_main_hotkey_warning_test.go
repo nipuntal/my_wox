@@ -4,7 +4,6 @@ package hotkeywarning
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -18,9 +17,6 @@ import (
 // Flow: start Wox with its shortcut occupied -> open the warning action -> record an available replacement.
 // Evidence: the action opens main-hotkey settings and the warning clears after the replacement registers.
 func Test001SettingMainHotkeyWarning(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("the smoke runner reserves a conflicting native shortcut on Windows")
-	}
 	smoke.Case(t, func(ctx context.Context, client *automationdriver.Client) {
 		smoke.ShowLauncher(t, ctx, client)
 		snapshot, err := client.WaitFor(ctx, func(snapshot woxwidget.AutomationSnapshot) bool {

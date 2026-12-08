@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -451,9 +450,6 @@ func (theme themeData) usesCustomWindowChrome() bool {
 func opaqueWindowBackground(color woxui.Color) woxui.Color {
 	if color.A == 0 {
 		return color
-	}
-	if runtime.GOOS == "linux" && !woxui.HasNativeWindowMaterial() {
-		color.A = 255
 	}
 	return color
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 )
@@ -354,9 +353,7 @@ func TestRunPlannerKeepsWideRootAsStreamingDirectFilesJob(t *testing.T) {
 }
 
 func TestRunPlannerFullRunDefersUnreadableChildHandlingToStreamingExecution(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("permission-based unreadable directories are not stable on Windows test hosts")
-	}
+	t.Skip("permission-based unreadable directories are not stable on Windows test hosts")
 
 	rootPath := filepath.Join(t.TempDir(), "root-unreadable-child")
 	readableDir := filepath.Join(rootPath, "readable")

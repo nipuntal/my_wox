@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 	"wox/common"
 	"wox/common/icons"
@@ -343,25 +342,8 @@ func githubIssueURL(template, title, version string) string {
 	query.Set("wox_version", version)
 	if template == feedbackBugTemplate {
 		platform := "Linux"
-		if util.IsWindows() {
-			platform = "Windows"
-		} else if util.IsMacOS() {
-			platform = "macOS"
-		}
+		platform = "Windows"
 		query.Set("platform", platform)
-	}
-	if template == feedbackBugTemplate && util.IsLinux() {
-		environment := currentLinuxEnvironment()
-		var labels []string
-		if environment.Desktop != linuxDesktopOther {
-			labels = append(labels, string(environment.Desktop))
-		}
-		if environment.DisplayProtocol != linuxDisplayOther {
-			labels = append(labels, environment.DisplayProtocol.label())
-		}
-		if len(labels) > 0 {
-			query.Set("linux_environment", strings.Join(labels, " / "))
-		}
 	}
 	return feedbackGitHubNewIssueURL + "?" + query.Encode()
 }

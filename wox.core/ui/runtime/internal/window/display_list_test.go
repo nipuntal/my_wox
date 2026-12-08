@@ -3,7 +3,6 @@ package window
 import (
 	"image"
 	"math"
-	"runtime"
 	"testing"
 )
 
@@ -119,9 +118,6 @@ func TestDisplayListDamageCullsNonIntersectingCommands(t *testing.T) {
 }
 
 func TestDeferredEmbeddedOverlayPreservesToolbarMaterial(t *testing.T) {
-	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
-		t.Skip("renderer-backed platforms defer the embedded surface boundary")
-	}
 	for _, pageVisible := range []bool{false, true} {
 		list := &DisplayList{}
 		tint := Color{R: 22, G: 22, B: 26, A: 56}

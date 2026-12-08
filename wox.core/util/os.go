@@ -30,45 +30,6 @@ func IsAmd64() bool {
 	return strings.ToLower(runtime.GOARCH) == "amd64"
 }
 
-func IsLinux() bool {
-	return strings.ToLower(runtime.GOOS) == PlatformLinux
-}
-
-// IsKDEWayland reports whether Wox is running in a KDE/Plasma Wayland session.
-func IsKDEWayland() bool {
-	return IsLinuxWaylandSession() && IsKDEDesktopSession()
-}
-
-// IsGnomeWayland reports whether Wox is running in a GNOME Wayland session.
-func IsGnomeWayland() bool {
-	return IsLinuxWaylandSession() && IsGnomeDesktopSession()
-}
-
-// IsKDEDesktopSession reports whether the current desktop session identifies as KDE/Plasma.
-func IsKDEDesktopSession() bool {
-	return currentDesktopSessionContains("kde", "plasma")
-}
-
-// IsGnomeDesktopSession reports whether the current desktop session identifies as GNOME.
-func IsGnomeDesktopSession() bool {
-	return currentDesktopSessionContains("gnome") || os.Getenv("GNOME_DESKTOP_SESSION_ID") != ""
-}
-
-// IsCosmicDesktopSession identifies the native COSMIC desktop, not legacy Pop GNOME sessions.
-func IsCosmicDesktopSession() bool {
-	return currentDesktopSessionContains("cosmic")
-}
-
-// IsHyprlandSession reports whether the current desktop session is Hyprland.
-// Used to select the native Hyprland hotkey backend (hl.bind + wox:// deeplink)
-// instead of the portal backend, and for diagnostics.
-func IsHyprlandSession() bool {
-	if !IsLinuxWaylandSession() {
-		return false
-	}
-	return currentDesktopSessionContains("hyprland")
-}
-
 func GetCurrentPlatform() string {
 	return strings.ToLower(runtime.GOOS)
 }

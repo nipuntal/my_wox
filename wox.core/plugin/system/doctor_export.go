@@ -65,18 +65,17 @@ type doctorQueryTiming struct {
 // DoctorDiagnosticReport projects shareable fields, including plugin identity,
 // without collecting user content, check details, or runtime error messages.
 type DoctorDiagnosticReport struct {
-	LinuxEnvironment *linuxEnvironment        `json:"linuxEnvironment,omitempty"`
-	SchemaVersion    int                      `json:"schemaVersion"`
-	WoxVersion       string                   `json:"woxVersion"`
-	OS               string                   `json:"os"`
-	Arch             string                   `json:"arch"`
-	Checks           []doctorCheckHealth      `json:"checks"`
-	UI               ui.UIPerformanceSnapshot `json:"ui"`
-	Hosts            []doctorHostHealth       `json:"hosts"`
-	PluginQueries    []doctorQueryTiming      `json:"pluginQueries"`
-	ProcessBytes     uint64                   `json:"processBytes"`
-	GPU              ui.GPUMemoryUsage        `json:"gpu"`
-	Resilience       doctorResilience         `json:"resilience"`
+	SchemaVersion int                      `json:"schemaVersion"`
+	WoxVersion    string                   `json:"woxVersion"`
+	OS            string                   `json:"os"`
+	Arch          string                   `json:"arch"`
+	Checks        []doctorCheckHealth      `json:"checks"`
+	UI            ui.UIPerformanceSnapshot `json:"ui"`
+	Hosts         []doctorHostHealth       `json:"hosts"`
+	PluginQueries []doctorQueryTiming      `json:"pluginQueries"`
+	ProcessBytes  uint64                   `json:"processBytes"`
+	GPU           ui.GPUMemoryUsage        `json:"gpu"`
+	Resilience    doctorResilience         `json:"resilience"`
 }
 
 // diagnosticExportResult uses the same report for preview, copy, and save.
@@ -125,10 +124,6 @@ func collectDoctorDiagnosticReport(ctx context.Context) DoctorDiagnosticReport {
 	plugins := plugin.GetPluginManager()
 	processBytes, _ := processmemory.GetProcessMemoryBytes(os.Getpid())
 	report := buildDoctorDiagnosticReport(ctx, plugin.RunDoctorChecks(ctx), snapshotDoctorHosts(ctx), plugins.SnapshotPluginQueryMetrics(ctx), plugins.GetPluginInstanceById)
-	if util.IsLinux() {
-		environment := currentLinuxEnvironment()
-		report.LinuxEnvironment = &environment
-	}
 	report.UI = manager.SnapshotPerformanceDiagnostics(ctx)
 	report.ProcessBytes = processBytes
 	report.GPU = manager.GPUMemoryDiagnostics()
@@ -217,9 +212,6 @@ func (r DoctorDiagnosticReport) markdown(ctx context.Context) string {
 	translate := func(key string) string { return i18n.GetI18nManager().TranslateWox(ctx, key) }
 	var out strings.Builder
 	fmt.Fprintf(&out, "## Wox Doctor · %s\n\nWox %s · %s/%s · %s", translate("i18n:plugin_doctor_export"), r.WoxVersion, r.OS, r.Arch, doctorRenderModeLabel(ctx, r.OS, r.UI.RenderMode))
-	if r.LinuxEnvironment != nil {
-		fmt.Fprintf(&out, " · %s / %s", r.LinuxEnvironment.Desktop, r.LinuxEnvironment.DisplayProtocol.label())
-	}
 	out.WriteString("\n\n")
 	for _, check := range r.Checks {
 		status := "❌"

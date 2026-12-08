@@ -1,7 +1,5 @@
 package input
 
-import "runtime"
-
 // Key names the portable semantic keys needed by widgets and shortcuts.
 // Printable keys use their lowercase Unicode text, such as Key("a") or Key("1").
 type Key string
@@ -31,26 +29,17 @@ const (
 
 // HasPrimary reports Command on macOS and Control on other desktop platforms.
 func (m KeyModifiers) HasPrimary() bool {
-	if runtime.GOOS == "darwin" {
-		return m&KeyModifierMeta != 0
-	}
 	return m&KeyModifierControl != 0
 }
 
 // HasWordModifier reports Option on macOS and Control elsewhere for word-wise editing.
 func (m KeyModifiers) HasWordModifier() bool {
-	if runtime.GOOS == "darwin" {
-		return m&KeyModifierAlt != 0
-	}
 	return m&KeyModifierControl != 0
 }
 
 // HasLineModifier reports Command on macOS for line-boundary navigation.
 // Other platforms use Home/End (and multiline soft-line Home/End) instead.
 func (m KeyModifiers) HasLineModifier() bool {
-	if runtime.GOOS == "darwin" {
-		return m&KeyModifierMeta != 0
-	}
 	return false
 }
 

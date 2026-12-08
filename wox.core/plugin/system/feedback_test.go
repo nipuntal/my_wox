@@ -55,11 +55,7 @@ func TestGitHubIssueURLPrefills(t *testing.T) {
 			}
 		}
 		platform := "Linux"
-		if util.IsWindows() {
-			platform = "Windows"
-		} else if util.IsMacOS() {
-			platform = "macOS"
-		}
+		platform = "Windows"
 		if template == feedbackFeatureTemplate {
 			platform = ""
 			if query.Has("platform") {
@@ -74,9 +70,6 @@ func TestGitHubIssueURLPrefills(t *testing.T) {
 			}
 		}
 		wantEnvironment := ""
-		if template == feedbackBugTemplate && util.IsLinux() {
-			wantEnvironment = "GNOME / X11 (Xorg)"
-		}
 		if query.Get("linux_environment") != wantEnvironment {
 			t.Errorf("%s: Linux environment = %q, want %q", template, query.Get("linux_environment"), wantEnvironment)
 		}

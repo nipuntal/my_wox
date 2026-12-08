@@ -165,9 +165,6 @@ var windowGroupLayoutDefinitions = map[string]windowGroupLayoutDefinition{
 
 // windowManagerMetadataCommands registers normal window commands plus the group command used by query hotkeys.
 func windowManagerMetadataCommands() []plugin.MetadataCommand {
-	if util.IsHyprlandSession() {
-		return hyprlandMetadataCommands()
-	}
 	commands := make([]plugin.MetadataCommand, 0, len(windowManagerCommands)+1)
 	for _, command := range windowManagerCommands {
 		commands = append(commands, plugin.MetadataCommand{
@@ -510,7 +507,7 @@ func (p *WindowManagerPlugin) waitAndApplyLaunchedWindowGroupPlacements(ctx cont
 	}
 
 	var lastWindows []window.ManagedWindow
-	targetedPolling := util.IsMacOS()
+	targetedPolling := false
 	pollInterval := windowGroupLaunchPollInterval
 	nextGlobalFallback := waitStart.Add(windowGroupGlobalFallbackDelay)
 	if targetedPolling {
@@ -709,7 +706,7 @@ func (p *WindowManagerPlugin) applyWindowGroupPlacement(ctx context.Context, gro
 		}
 	}
 	// macOS MoveResizeWindow already activates the owning application before applying the AX frame.
-	if !util.IsMacOS() && !window.ActivateWindow(movedWindow) {
+	if !window.ActivateWindow(movedWindow) {
 		p.api.Log(ctx, plugin.LogLevelWarning, fmt.Sprintf("window manager failed to activate group window: targetWindowId=%s targetPid=%d actualForegroundWindowId=%s", movedWindow.Id, movedWindow.Pid, window.GetActiveWindowId()))
 	}
 	summary.Moved++
@@ -760,7 +757,7 @@ func (p *WindowManagerPlugin) buildWindowGroupPlacements(ctx context.Context, gr
 			layoutId = windowGroupLayoutFull
 		}
 
-		maximize := util.IsWindows() && layoutId == windowGroupLayoutFull
+		maximize := layoutId == windowGroupLayoutFull
 
 		for _, assignment := range screen.Assignments {
 			identity := normalizeWindowGroupIdentity(assignment.App.Identity)

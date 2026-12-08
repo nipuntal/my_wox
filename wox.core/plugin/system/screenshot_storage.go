@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -451,8 +450,5 @@ func screenshotStorageFilesEqual(ctx context.Context, left, right string) (bool,
 }
 
 func screenshotStoragePathsEqual(left, right string) bool {
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(filepath.Clean(left), filepath.Clean(right))
-	}
-	return filepath.Clean(left) == filepath.Clean(right)
+	return strings.EqualFold(filepath.Clean(left), filepath.Clean(right))
 }

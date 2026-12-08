@@ -3,7 +3,6 @@ package window
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -73,7 +72,7 @@ func TestFilesystemPathFromShellLocationURL(t *testing.T) {
 	dir := t.TempDir()
 	slash := filepath.ToSlash(dir)
 	raw := "file://" + slash
-	if runtime.GOOS == "windows" && len(slash) >= 2 && slash[1] == ':' {
+	if len(slash) >= 2 && slash[1] == ':' {
 		raw = "file:///" + slash
 	}
 	if got := filesystemPathFromShellLocationURL(raw); got != dir {
@@ -87,7 +86,7 @@ func TestFilesystemPathFromShellLocationURL(t *testing.T) {
 	spacedSlash := filepath.ToSlash(spaced)
 	encoded := strings.ReplaceAll(spacedSlash, " ", "%20")
 	spacedURL := "file://" + encoded
-	if runtime.GOOS == "windows" && len(spacedSlash) >= 2 && spacedSlash[1] == ':' {
+	if len(spacedSlash) >= 2 && spacedSlash[1] == ':' {
 		spacedURL = "file:///" + encoded
 	}
 	if got := filesystemPathFromShellLocationURL(spacedURL); got != spaced {

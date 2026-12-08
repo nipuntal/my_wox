@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"unicode"
 )
@@ -33,9 +32,7 @@ func quicklinkLocalPath(link string) (string, bool) {
 		if err != nil {
 			decoded = parsed.Path
 		}
-		if runtime.GOOS == "windows" {
-			decoded = strings.TrimPrefix(decoded, "/")
-		}
+		decoded = strings.TrimPrefix(decoded, "/")
 		decoded = filepath.Clean(filepath.FromSlash(decoded))
 		if filepath.IsAbs(decoded) {
 			return decoded, true

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 )
@@ -248,5 +247,5 @@ func normalizeText(text string) string {
 
 // IsSystemModelAvailable reports whether Wox has a platform OCR implementation.
 func IsSystemModelAvailable() bool {
-	return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+	return true
 }

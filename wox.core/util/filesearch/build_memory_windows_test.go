@@ -1,4 +1,4 @@
-//go:build windows && filesearch_diagnostic
+//go:build filesearch_diagnostic
 
 package filesearch
 

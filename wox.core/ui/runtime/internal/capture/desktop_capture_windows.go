@@ -1,5 +1,3 @@
-//go:build windows
-
 package capture
 
 import (
@@ -12,8 +10,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/lxn/win"
 	"wox/util"
+
+	"github.com/lxn/win"
 )
 
 const windowsCaptureBlt = uint32(0x40000000)

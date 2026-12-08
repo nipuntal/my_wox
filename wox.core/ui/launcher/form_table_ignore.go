@@ -71,10 +71,7 @@ func formTableAppPathMatchKey(appPath string) string {
 		return ""
 	}
 	cleaned := filepath.Clean(appPath)
-	if util.IsWindows() {
-		return strings.ToLower(cleaned)
-	}
-	return cleaned
+	return strings.ToLower(cleaned)
 }
 
 // formTableIgnoreRuleIncludeFuture reports whether the row hides every current and future match.

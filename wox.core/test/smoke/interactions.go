@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -310,9 +309,6 @@ func OpenResultActionPanel(t *testing.T, ctx context.Context, client *automation
 		return ready
 	}
 	modifier := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = woxui.KeyModifierMeta
-	}
 	// Fresh installs use primary+K. primary+J remains only for migrated settings.
 	if err := client.PressKey(ctx, woxui.Key("k"), modifier); err != nil {
 		t.Fatalf("open launcher result actions: %v", err)

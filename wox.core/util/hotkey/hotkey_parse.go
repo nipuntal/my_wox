@@ -2,7 +2,6 @@ package hotkey
 
 import (
 	"fmt"
-	"runtime"
 	"sort"
 	"strings"
 	"wox/util/keyboard"
@@ -32,7 +31,7 @@ func (s hotkeySpec) isModifierChord() bool {
 }
 
 func (s hotkeySpec) isWindowsKey() bool {
-	return runtime.GOOS == "windows" && len(s.modifierChordKeys) == 1 &&
+	return len(s.modifierChordKeys) == 1 &&
 		(s.modifierChordKeys[0] == keyboard.KeyLeftSuper || s.modifierChordKeys[0] == keyboard.KeyRightSuper)
 }
 

@@ -1,11 +1,10 @@
-//go:build windows
-
 package filesearchbench
 
 import (
-	"golang.org/x/sys/windows"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 var performanceCounter = windows.NewLazySystemDLL("kernel32.dll").NewProc("QueryPerformanceCounter")

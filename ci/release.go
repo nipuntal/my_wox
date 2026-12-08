@@ -73,9 +73,8 @@ func runRelease() {
 	fmt.Println("\nThis will:")
 	fmt.Println("  1. Update wox.core/updater/version.go")
 	fmt.Println("  2. Refresh update-channel manifest(s)")
-	fmt.Println("  3. Update assets/mac/Info.plist")
-	fmt.Println("  4. Commit changes and create tag v" + info.Version)
-	fmt.Println("  5. Push to trigger release workflow")
+	fmt.Println("  3. Commit changes and create tag v" + info.Version)
+	fmt.Println("  4. Push to trigger release workflow")
 	fmt.Println(strings.Repeat("=", 60))
 
 	fmt.Print("\nProceed with release? (yes/no): ")
@@ -104,21 +103,14 @@ func runRelease() {
 	}
 	fmt.Println("✓ Refreshed update-channel manifest(s)")
 
-	// Step 3: Update Info.plist
-	if err := updateInfoPlist(info.Version); err != nil {
-		fmt.Printf("Error updating Info.plist: %v\n", err)
-		os.Exit(1)
-	}
-	fmt.Println("✓ Updated assets/mac/Info.plist")
-
-	// Step 4: Git commit and tag
+	// Step 3: Git commit and tag
 	if err := gitCommitAndTag(info.Version); err != nil {
 		fmt.Printf("Error in git operations: %v\n", err)
 		os.Exit(1)
 	}
 	fmt.Println("✓ Created commit and tag v" + info.Version)
 
-	// Step 5: Push
+	// Step 4: Push
 	if err := gitPush(info.Version); err != nil {
 		fmt.Printf("Error pushing to remote: %v\n", err)
 		os.Exit(1)
@@ -289,15 +281,11 @@ func updateUpdaterJson(version string) error {
 	tag := "v" + version
 	content := fmt.Sprintf(`{
   "Version": "%s",
-  "MacArm64DownloadUrl": "https://github.com/Wox-launcher/Wox/releases/download/%s/wox-mac-arm64.dmg",
-  "MacArm64Checksum": "",
-  "WindowsDownloadUrl": "https://github.com/Wox-launcher/Wox/releases/download/%s/wox-windows-amd64.exe",
+  "WindowsDownloadUrl": "https://github.com/nipuntal/my_wox/releases/download/%s/wox-windows-amd64.exe",
   "WindowsChecksum": "",
-  "LinuxDownloadUrl": "https://github.com/Wox-launcher/Wox/releases/download/%s/wox-linux-amd64",
-  "LinuxChecksum": "",
   "ReleaseNotes": ""
 }
-`, version, tag, tag, tag)
+`, version, tag)
 	for _, manifest := range releaseManifestTargetsForVersion(version) {
 		if err := os.WriteFile("../"+manifest, []byte(content), 0644); err != nil {
 			return err
@@ -310,7 +298,6 @@ func gitCommitAndTag(version string) error {
 	// Add all changed files
 	files := []string{
 		"wox.core/updater/version.go",
-		"assets/mac/Info.plist",
 		"CHANGELOG.md",
 		"updater.json",
 		"updater.beta.json",
@@ -363,34 +350,4 @@ func gitPush(version string) error {
 	}
 
 	return nil
-}
-
-func updateInfoPlist(version string) error {
-	path := "../assets/mac/Info.plist"
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("failed to read Info.plist: %w", err)
-	}
-
-	s := string(content)
-
-	// Replace CFBundleVersion
-	// <key>CFBundleVersion</key>
-	// <string>X.Y.Z</string>
-	reVersion := regexp.MustCompile(`(<key>CFBundleVersion</key>\s*<string>)([^<]+)(</string>)`)
-	if !reVersion.MatchString(s) {
-		return fmt.Errorf("CFBundleVersion not found in Info.plist")
-	}
-	s = reVersion.ReplaceAllString(s, "${1}"+version+"${3}")
-
-	// Replace CFBundleShortVersionString
-	// <key>CFBundleShortVersionString</key>
-	// <string>X.Y.Z</string>
-	reShortVersion := regexp.MustCompile(`(<key>CFBundleShortVersionString</key>\s*<string>)([^<]+)(</string>)`)
-	if !reShortVersion.MatchString(s) {
-		return fmt.Errorf("CFBundleShortVersionString not found in Info.plist")
-	}
-	s = reShortVersion.ReplaceAllString(s, "${1}"+version+"${3}")
-
-	return os.WriteFile(path, []byte(s), 0644)
 }

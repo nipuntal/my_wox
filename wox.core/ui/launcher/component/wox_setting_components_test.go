@@ -1,7 +1,6 @@
 package component
 
 import (
-	"runtime"
 	"testing"
 
 	ui "wox/ui/runtime"
@@ -26,11 +25,7 @@ func TestRecordedHotkeysRoundTrip(t *testing.T) {
 		}
 	}
 	label := "Super"
-	if runtime.GOOS == "windows" {
-		label = "Win"
-	} else if runtime.GOOS == "darwin" {
-		label = "Cmd"
-	}
+	label = "Win"
 	if labels := FormatHotkeyLabels("super+k"); len(labels) != 2 || labels[0] != label || labels[1] != "K" {
 		t.Fatalf("platform labels: %v", labels)
 	}

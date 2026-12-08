@@ -64,7 +64,7 @@ func (c *aiSettingsController) hoverAIProviderTest(index int, provider setting.A
 		c.providerTestHover = &aiProviderTestHover{index: index, provider: provider, anchor: anchor}
 		c.settings.setSettingChoiceTooltip(true, c.providerTestTooltip(provider, c.providerTests[index]), anchor)
 	} else if hover := c.providerTestHover; hover != nil && hover.index == index && hover.provider == provider {
-		if !util.IsLinux() && nativeHoverTooltipOSCursorOnAnchor(c.settings.settingsNativeWindow, anchor) {
+		if nativeHoverTooltipOSCursorOnAnchor(c.settings.settingsNativeWindow, anchor) {
 			return
 		}
 		c.providerTestHover = nil

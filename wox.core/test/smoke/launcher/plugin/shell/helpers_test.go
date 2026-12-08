@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -86,17 +85,11 @@ const (
 
 // shellWriteCwdMarkerCommand writes a marker file in the process working directory.
 func shellWriteCwdMarkerCommand(marker string) string {
-	if runtime.GOOS == "windows" {
-		return fmt.Sprintf("Set-Content -LiteralPath %s -Value cwd -Encoding ascii", marker)
-	}
-	return fmt.Sprintf("printf cwd > %s", marker)
+	return fmt.Sprintf("Set-Content -LiteralPath %s -Value cwd -Encoding ascii", marker)
 }
 
 func shellPrintWorkingDirectoryCommand() string {
-	if runtime.GOOS == "windows" {
-		return "Write-Output $PWD.Path"
-	}
-	return "pwd"
+	return "Write-Output $PWD.Path"
 }
 
 func sameShellWorkingDirectory(got, want string) bool {
@@ -112,10 +105,7 @@ func sameShellWorkingDirectory(got, want string) bool {
 	}
 	gotAbs = filepath.Clean(gotAbs)
 	wantAbs = filepath.Clean(wantAbs)
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(gotAbs, wantAbs)
-	}
-	return gotAbs == wantAbs
+	return strings.EqualFold(gotAbs, wantAbs)
 }
 
 func waitForShellWorkingDirectoryMode(t *testing.T, ctx context.Context, client *automationdriver.Client) string {

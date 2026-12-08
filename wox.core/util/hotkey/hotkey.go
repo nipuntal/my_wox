@@ -3,7 +3,6 @@ package hotkey
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"sync"
 	"time"
 	"wox/util"
@@ -17,7 +16,7 @@ import (
 func addModifierKeyListener(handler keyboard.RawKeyHandler, ownsKey func(keyboard.Key) bool) (keyboard.RawKeySubscription, error) {
 	return addRawKeyListener(func(event keyboard.RawKeyEvent) bool {
 		// Inspect the gesture before the handler clears release state.
-		mask := runtime.GOOS == "windows" && event.Type == keyboard.EventTypeKeyUp && (event.Key == keyboard.KeyLeftSuper || event.Key == keyboard.KeyRightSuper) && ownsKey(event.Key)
+		mask := event.Type == keyboard.EventTypeKeyUp && (event.Key == keyboard.KeyLeftSuper || event.Key == keyboard.KeyRightSuper) && ownsKey(event.Key)
 		consume := handler(event)
 		if mask {
 			return true
@@ -243,16 +242,6 @@ func RegisterGroup(ctx context.Context, specs []Spec) (*Group, error) {
 			}
 			registeredSpecial[binding] = true
 			group.hotkeys = append(group.hotkeys, hk)
-			continue
-		}
-
-		if util.IsLinux() {
-			keyboardSpecs = append(keyboardSpecs, keyboard.GlobalHotkeySpec{
-				Modifiers: parsed.modifiers,
-				Key:       parsed.key,
-				Callback:  spec.Callback,
-			})
-			group.combineKeys = append(group.combineKeys, spec.CombineKey)
 			continue
 		}
 

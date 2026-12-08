@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -25,9 +24,6 @@ const chatDraftText = "keep this draft"
 // Flow: query chat -> enter draft text -> copy a local file onto the clipboard -> paste into the composer.
 // Evidence: a chat attachment chip appears, the draft text is unchanged, and removing the chip keeps the same conversation input.
 func Test001LauncherPluginAIChatPasteFileAttachment(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("file-list clipboard paste for Chat attachments is automated on Windows; other platforms keep unit coverage")
-	}
 	smoke.Case(t, func(ctx context.Context, client *automationdriver.Client) {
 		smoke.PreserveClipboard(t)
 		smoke.ShowLauncher(t, ctx, client)

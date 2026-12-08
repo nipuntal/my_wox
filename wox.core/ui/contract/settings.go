@@ -180,7 +180,6 @@ type GeneralSettings struct {
 	HTTPProxyURL                       string
 	ShowPosition                       setting.PositionType
 	ShowDisplay                        setting.ShowDisplayTarget
-	IsLinuxWaylandSession              bool
 	SelectionQuerySupported            bool
 	TrayQuerySupported                 bool
 	IsEvdevReadAvailable               bool
@@ -229,18 +228,6 @@ type GeneralSettingsServices interface {
 type LanguagePackServices interface {
 	ChangeLanguage(ctx context.Context, sessionID string, code i18n.LangCode, progress func(i18n.PackProgress)) error
 	RedownloadLanguage(ctx context.Context, sessionID string, code i18n.LangCode, progress func(i18n.PackProgress)) error
-}
-
-// MacOSPermissionStatus contains passive onboarding permission checks.
-type MacOSPermissionStatus struct {
-	Accessibility  string
-	FullDiskAccess string
-}
-
-// OnboardingSettingsServices exposes first-run permission state and actions.
-type OnboardingSettingsServices interface {
-	MacOSPermissionStatus(ctx context.Context, sessionID string) (MacOSPermissionStatus, error)
-	OpenMacOSPermission(ctx context.Context, sessionID string, permissionType string) error
 }
 
 // HotkeyApp describes one application that can be excluded from launcher hotkeys.
@@ -576,7 +563,6 @@ type SettingsServices interface {
 	DataSettingsServices
 	AppearanceSettingsServices
 	GeneralSettingsServices
-	OnboardingSettingsServices
 	HotkeySettingsServices
 	AppSettingsServices
 	HotkeyInteractionSettingsServices

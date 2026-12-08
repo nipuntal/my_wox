@@ -1,5 +1,3 @@
-//go:build windows
-
 package browser
 
 import "golang.org/x/sys/windows/registry"

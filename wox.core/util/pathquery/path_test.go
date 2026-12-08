@@ -3,7 +3,6 @@ package pathquery
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 )
 
@@ -56,9 +55,7 @@ func TestParseExpandsWindowsEnv(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", root)
 
 	inputs := []string{`%LOCALAPPDATA%/Programs/cursor/`}
-	if runtime.GOOS == "windows" {
-		inputs = append(inputs, `%LOCALAPPDATA%\Programs\cursor\`)
-	}
+	inputs = append(inputs, `%LOCALAPPDATA%\Programs\cursor\`)
 
 	for _, input := range inputs {
 		path, shouldListChildren, ok := Parse(input)

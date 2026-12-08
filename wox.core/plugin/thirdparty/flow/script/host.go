@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"wox/common"
@@ -130,9 +129,6 @@ func (h *Host) RuntimeStatus(ctx context.Context) plugin.RuntimeHostStatus {
 // DiscoverMetadata reads script plugins from the user flow-jsonrpc directory.
 // The catalog is Windows-only, so installed copies stay unloaded on other systems.
 func (h *Host) DiscoverMetadata(ctx context.Context) ([]plugin.Metadata, error) {
-	if !util.IsWindows() {
-		return nil, nil
-	}
 	return discoverMetadata(ctx, manifest.CollectionDirectory())
 }
 
@@ -448,11 +444,7 @@ func (b pluginBridge) ShellRun(ctx context.Context, command string) error {
 		return errors.New("command is empty")
 	}
 	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = shell.BuildCommand("cmd.exe", nil, "/c", command)
-	} else {
-		cmd = shell.BuildCommand("sh", nil, "-c", command)
-	}
+	cmd = shell.BuildCommand("cmd.exe", nil, "/c", command)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

@@ -15,15 +15,11 @@ import (
 	"wox/ui/contract"
 	woxcomponent "wox/ui/launcher/component"
 	launcherview "wox/ui/launcher/view"
-	"wox/ui/omarchytheme"
 	woxui "wox/ui/runtime"
 	woxwidget "wox/ui/widget"
 	"wox/util"
 	"wox/util/diagnostic"
-	"wox/util/keyboard"
 	"wox/util/overlay/confettioverlay"
-	macospermission "wox/util/overlay/macos_permission"
-	"wox/util/permission"
 )
 
 const (
@@ -76,9 +72,6 @@ type onboardingThemeState struct {
 	loading  bool
 	applying bool
 	error    string
-	// defaultThemeSelected remembers that Omarchy Auto was already chosen for a
-	// new install, so a later explicit pick of Wox Glass stays selected.
-	defaultThemeSelected bool
 }
 
 // beginSessionLocked starts a fresh guide session on the first page.
@@ -131,9 +124,6 @@ func (c *onboardingController) present() error {
 		return err
 	}
 	util.Go(c.lifecycleCtx, "load onboarding glance catalog", c.loadGlanceCatalog)
-	if runtime.GOOS == "darwin" {
-		util.Go(c.lifecycleCtx, "load onboarding permission status", c.loadOnboardingPermissionStatus)
-	}
 	return window.Invalidate()
 }
 
@@ -237,16 +227,6 @@ func (c *onboardingController) buildOnboarding(frame woxui.FrameInfo) woxwidget.
 			glanceIcon = c.imageForTint(source, &snapshot.palette.Text, physicalImageSize(18, frame.Scale))
 			break
 		}
-	}
-	permissions := []launcherview.OnboardingPermission{
-		{
-			ID: "accessibility", Title: c.language.translate("i18n:onboarding_permission_accessibility_title"),
-			Description: c.language.translate("i18n:onboarding_permission_accessibility_body"), Ready: c.permissionStatus.Accessibility == "granted",
-		},
-		{
-			ID: "fullDiskAccess", Title: c.language.translate("i18n:onboarding_permission_disk_title"),
-			Description: c.language.translate("i18n:onboarding_permission_disk_body"), Ready: c.permissionStatus.FullDiskAccess == "granted",
-		},
 	}
 	var mainHotkeyLabels, selectionHotkeyLabels []string
 	hotkeyStatus := labels["hotkey.available"]
@@ -365,7 +345,7 @@ func (c *onboardingController) buildOnboarding(frame woxui.FrameInfo) woxwidget.
 		MigrationExportPath: c.migration.exportPath, MigrationPassphrase: c.migrationPassphraseController(),
 		ThemePreviewTitle: c.language.translate("i18n:ui_theme_preview_title"), ThemePreviewTexts: previewTexts,
 		ThemePreviewSubs: previewSubtitles, ThemePreviewOpen: c.language.translate("i18n:ui_theme_preview_open"),
-		Permissions: permissions, PermissionLoading: c.permissionLoading,
+
 		ChoiceKind: c.choice, ChoiceValue: choiceValue, ChoiceAnchor: c.choiceAnchor, Choices: choices,
 		Window: c.onboardingNativeWindow(), Theme: snapshot.palette, PreviewTheme: onboardingPreviewTheme,
 		OnDrag: func() {
@@ -392,7 +372,7 @@ func (c *onboardingController) buildOnboarding(frame woxui.FrameInfo) woxwidget.
 		OnPickMigrationFile:     c.pickOnboardingMigrationFile,
 		OnUnlockMigration:       c.unlockOnboardingMigration,
 		OnToggleMigrationOption: c.toggleOnboardingMigrationOption,
-		OnOpenChoice:            c.openOnboardingChoice, OnSelectChoice: c.selectOnboardingChoice, OnPermission: c.openOnboardingPermission,
+		OnOpenChoice:            c.openOnboardingChoice, OnSelectChoice: c.selectOnboardingChoice,
 	})
 }
 
@@ -401,9 +381,6 @@ func (c *onboardingController) onboardingSteps() []launcherview.OnboardingStep {
 	// step comes first, otherwise a denied recording disables Continue.
 	specs := []onboardingStepSpec{
 		{"welcome", "onboarding_welcome_title", woxui.Color{R: 45, G: 212, B: 191, A: 255}},
-	}
-	if runtime.GOOS == "darwin" {
-		specs = append(specs, onboardingStepSpec{"permissions", "onboarding_permissions_title", woxui.Color{R: 249, G: 115, B: 22, A: 255}})
 	}
 	// Migration is the next page, after permissions on macOS, so the hotkey pages can still adjust what was imported.
 	if len(c.migration.installations) > 0 {
@@ -486,7 +463,6 @@ func (c *onboardingController) onboardingLabels() map[string]string {
 		"finish.plugins":                c.language.translate("i18n:onboarding_finish_summary_plugins"),
 		"finish.hint":                   c.language.translate("i18n:onboarding_finish_summary_hint"),
 		"welcome.query":                 "wpm install everything",
-		"permissions.query":             "permissions",
 		"mainHotkey.query":              "apps",
 		"selectionHotkey.query":         "Roadmap.md",
 		"glance.query":                  "wox",
@@ -516,13 +492,12 @@ func (c *onboardingController) onboardingLabels() map[string]string {
 		"demo.selection.open_folder":    c.language.translate("i18n:selection_open_containing_folder"),
 		"demo.glance.provider":          c.language.translate("i18n:onboarding_glance_sample_provider"),
 		"demo.glance.value":             c.language.translate("i18n:onboarding_glance_sample_time"),
-		"demo.permission.ready":         c.language.translate("i18n:onboarding_permission_ready"),
 		"demo.finish.title":             c.language.translate("i18n:onboarding_finish_card_title"),
 		"demo.finish.badge":             c.language.translate("i18n:onboarding_finish_badge"),
 		"demo.finish.settings":          c.language.translate("i18n:plugin_sys_open_wox_settings"),
 		"demo.finish.system_settings":   c.language.translate("i18n:plugin_sys_open_system_settings"),
 	}
-	for _, step := range []string{"welcome", "permissions", "mainHotkey", "selectionHotkey", "glance", "queryHotkeys", "trayQueries", "wpmInstall", "themeInstall", "migrate", "finish"} {
+	for _, step := range []string{"welcome", "mainHotkey", "selectionHotkey", "glance", "queryHotkeys", "trayQueries", "wpmInstall", "themeInstall", "migrate", "finish"} {
 		labels[step+".preview"] = labels[step+".body"]
 	}
 	return labels
@@ -568,9 +543,6 @@ func (c *onboardingController) selectOnboardingStep(index int) {
 	if steps[index].ID == "mainHotkey" {
 		c.applyStagedMigrationHotkey()
 	}
-	if steps[index].ID == "permissions" && runtime.GOOS == "darwin" {
-		util.Go(c.lifecycleCtx, "refresh onboarding permission status", c.loadOnboardingPermissionStatus)
-	}
 	if steps[index].ID == "queryHotkeys" {
 		c.prepareOnboardingQueryHotkey()
 	}
@@ -587,13 +559,6 @@ func (c *onboardingController) selectOnboardingStep(index int) {
 }
 
 func defaultOnboardingQueryHotkey() string {
-	if runtime.GOOS == "darwin" {
-		return "Cmd+Shift+V"
-	}
-	// Ctrl+Shift+V pastes in Linux terminals and many apps.
-	if runtime.GOOS == "linux" {
-		return "Ctrl+Alt+V"
-	}
 	return "Ctrl+Shift+V"
 }
 
@@ -867,17 +832,8 @@ func (c *onboardingController) installOnboardingPlugin(pluginID string) {
 }
 
 // onboardingSystemThemes keeps the four bundled themes in the onboarding presentation order.
-// On Omarchy, Omarchy Auto takes the Wox Auto slot.
 func onboardingSystemThemes(themes []themeSettingsTheme) []themeSettingsTheme {
 	autoID := "532238bc-6eda-4011-a080-c365b67486fc"
-	if omarchytheme.Available() {
-		for _, theme := range themes {
-			if theme.ID == omarchytheme.ThemeID {
-				autoID = omarchytheme.ThemeID
-				break
-			}
-		}
-	}
 	ids := []string{
 		onboardingGlassID,
 		"53c1d0a4-ffc8-4d90-91dc-b408fb0b9a03",
@@ -921,7 +877,6 @@ func onboardingThemeItems(catalog []themeSettingsTheme, currentID string) []laun
 // loadOnboardingThemes loads installed system themes through the shared theme catalog.
 func (c *onboardingController) loadOnboardingThemes() {
 	if c.themes.loading || len(onboardingSystemThemes(c.themeSettings().Themes())) == 4 {
-		c.selectDefaultOnboardingTheme()
 		return
 	}
 	c.themes.loading = true
@@ -939,33 +894,11 @@ func (c *onboardingController) loadOnboardingThemes() {
 				c.themes.error = ""
 			}
 			util.GetLogger().Info(c.lifecycleCtx, fmt.Sprintf("onboarding system themes loaded: count=%d error=%v", len(onboardingSystemThemes(c.themeSettings().Themes())), err))
-			c.selectDefaultOnboardingTheme()
 			c.invalidateOnboardingWindow()
 		}); applyErr != nil {
 			util.GetLogger().Error(c.lifecycleCtx, applyErr.Error())
 		}
 	})
-}
-
-// selectDefaultOnboardingTheme selects Omarchy Auto when a new install is still on Wox Glass.
-func (c *onboardingController) selectDefaultOnboardingTheme() {
-	if c.themes.defaultThemeSelected || c.themes.loading || c.themes.applying || c.themeSettings() == nil || c.currentThemeID == nil {
-		return
-	}
-	currentID := c.currentThemeID()
-	if currentID != "" && currentID != onboardingGlassID {
-		return
-	}
-	for _, theme := range onboardingSystemThemes(c.themeSettings().Themes()) {
-		if theme.ID != omarchytheme.ThemeID {
-			continue
-		}
-		c.themes.defaultThemeSelected = true
-		if currentID != omarchytheme.ThemeID {
-			c.selectOnboardingTheme(omarchytheme.ThemeID)
-		}
-		return
-	}
 }
 
 // selectOnboardingTheme applies one of the themes shown on this step without changing the step.
@@ -1139,56 +1072,6 @@ func (c *onboardingController) saveOnboardingSetting(key, value string) {
 	})
 }
 
-func (c *onboardingController) loadOnboardingPermissionStatus() {
-	c.loadOnboardingPermissionStatusWithLoading(true)
-}
-
-// loadOnboardingPermissionStatusWithLoading probes TCC without flashing the authorize button on background refreshes.
-func (c *onboardingController) loadOnboardingPermissionStatusWithLoading(showLoading bool) {
-	if showLoading {
-		_ = c.runOnUI("start onboarding permission check", func() {
-			c.permissionLoading = true
-			c.invalidateOnboardingWindow()
-		})
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	status, err := c.services.MacOSPermissionStatus(ctx, c.sessionID)
-	cancel()
-	if err == nil {
-		if reconcileErr := keyboard.ReconcileRawKeyListenerAccessWithPermissionStatus(status.Accessibility == "granted"); reconcileErr != nil {
-			util.GetLogger().Warn(context.Background(), "failed to reconcile macOS raw keyboard access: "+reconcileErr.Error())
-		}
-	}
-	var completedPermissionFlow permission.MacOSPermissionType
-	_ = c.runOnUI("apply onboarding permission status", func() {
-		c.permissionLoading = false
-		if err != nil {
-			c.pageError = err.Error()
-		} else {
-			c.permissionStatus = status
-			c.pageError = ""
-			if permissionType := c.permissionFlowTarget(); permissionType != "" && macOSPermissionGranted(permissionType, status) {
-				completedPermissionFlow = permissionType
-			}
-		}
-		c.invalidateOnboardingWindow()
-	})
-	if completedPermissionFlow != "" {
-		macospermission.Complete(completedPermissionFlow)
-	}
-}
-
-func (c *onboardingController) openOnboardingPermission(permissionType string) {
-	util.Go(c.lifecycleCtx, "open onboarding permission", func() {
-		if err := c.openMacOSPermissionFlow(permissionType); err != nil {
-			_ = c.runOnUI("show onboarding permission error", func() {
-				c.pageError = err.Error()
-				c.invalidateOnboardingWindow()
-			})
-		}
-	})
-}
-
 func (c *onboardingController) notifyOnboardingViewChanged(inOnboardingView bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -1213,8 +1096,4 @@ func (c *onboardingController) onOnboardingKey(event woxui.KeyEvent) bool {
 	return true
 }
 
-func (c *onboardingController) onOnboardingWindowFocus(event woxui.FocusEvent) {
-	if event.Active && c.open && runtime.GOOS == "darwin" {
-		util.Go(c.lifecycleCtx, "refresh focused onboarding permission status", c.loadOnboardingPermissionStatus)
-	}
-}
+func (c *onboardingController) onOnboardingWindowFocus(event woxui.FocusEvent) {}

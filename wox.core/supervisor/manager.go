@@ -466,38 +466,7 @@ func (m *Manager) addMetadata(zipWriter *zip.Writer) {
 }
 
 func (m *Manager) addMacOSCrashReports(zipWriter *zip.Writer) {
-	if runtime.GOOS != "darwin" {
-		return
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return
-	}
-	reportDir := filepath.Join(home, "Library", "Logs", "DiagnosticReports")
-	entries, err := os.ReadDir(reportDir)
-	if err != nil {
-		return
-	}
-	state := m.LoadState()
-	startedAt := time.UnixMilli(state.StartedAt).Add(-2 * time.Minute)
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
-		lower := strings.ToLower(name)
-		if !(strings.HasSuffix(lower, ".ips") || strings.HasSuffix(lower, ".crash")) {
-			continue
-		}
-		if !strings.HasPrefix(lower, "wox") {
-			continue
-		}
-		info, statErr := entry.Info()
-		if statErr != nil || info.ModTime().Before(startedAt) {
-			continue
-		}
-		addExistingFile(zipWriter, filepath.Join(reportDir, name), filepath.Join("macos-diagnostic-reports", name))
-	}
+	return
 }
 
 func addExistingFile(zipWriter *zip.Writer, src string, name string) error {

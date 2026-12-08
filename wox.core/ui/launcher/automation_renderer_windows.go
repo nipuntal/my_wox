@@ -1,4 +1,4 @@
-//go:build windows && wox_automation
+//go:build wox_automation
 
 package launcher
 

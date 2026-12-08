@@ -2,7 +2,6 @@ package hotkey
 
 import (
 	"fmt"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -13,7 +12,7 @@ func TestWindowsKeyRegistersWithoutOpeningOtherModifierOnlyShortcuts(t *testing.
 	for _, key := range []string{"left_win", "right_win", "left_alt", "left_ctrl", "left_win+left_shift"} {
 		spec := mustParseHotkeySpec(t, key)
 		kind, err := resolveHotkeyKind(spec, false, registerOptions{})
-		allowed := runtime.GOOS == "windows" && (key == "left_win" || key == "right_win")
+		allowed := (key == "left_win" || key == "right_win")
 		if allowed && (err != nil || kind != hotkeyKindPressModifier) || !allowed && err == nil {
 			t.Fatalf("ordinary registration of %s: kind=%s err=%v", key, kind, err)
 		}

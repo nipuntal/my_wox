@@ -4,7 +4,6 @@ package queryhint
 
 import (
 	"context"
-	"runtime"
 	"testing"
 
 	"wox/test/automationdriver"
@@ -34,9 +33,6 @@ func Test002CrossElementSelection(t *testing.T) {
 		}
 		waitInput(t, ctx, client, "set other", 9, 9)
 		modifier := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierMeta
-		}
 		if err := client.PressKey(ctx, woxui.Key("z"), modifier); err != nil {
 			t.Fatal(err)
 		}

@@ -9,7 +9,6 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -384,15 +383,9 @@ func waitForWebSearchResult(t *testing.T, ctx context.Context, client *automatio
 
 func skipWebSearchWebViewIfUnavailable(t *testing.T) {
 	t.Helper()
-	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
-		t.Skip("Web Search in-launcher WebView preview is only available on Windows and macOS")
-	}
 }
 
 func webSearchPrimaryModifier() woxui.KeyModifiers {
-	if runtime.GOOS == "darwin" {
-		return woxui.KeyModifierMeta
-	}
 	return woxui.KeyModifierControl
 }
 
@@ -410,13 +403,9 @@ func startWebSearchPreviewServer(t *testing.T) *httptest.Server {
 func openWebSearchWebViewPreview(t *testing.T, ctx context.Context, client *automationdriver.Client, query, previewURL string) {
 	t.Helper()
 	var err error
-	if runtime.GOOS == "windows" {
-		// WebView2 environment creation synchronously blocked the CI UI thread for
-		// 9.89s on a cold profile, leaving no room in the ordinary 10s key budget.
-		err = client.PressKeyWithTimeout(ctx, woxui.KeyEnter, webSearchPrimaryModifier(), 30*time.Second)
-	} else {
-		err = client.PressKey(ctx, woxui.KeyEnter, webSearchPrimaryModifier())
-	}
+	// WebView2 environment creation synchronously blocked the CI UI thread for
+	// 9.89s on a cold profile, leaving no room in the ordinary 10s key budget.
+	err = client.PressKeyWithTimeout(ctx, woxui.KeyEnter, webSearchPrimaryModifier(), 30*time.Second)
 	if err != nil {
 		t.Fatalf("open Web Search WebView preview: %v", err)
 	}

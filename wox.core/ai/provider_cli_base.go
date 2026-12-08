@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -286,9 +285,7 @@ func (p *CLIBaseProvider) executable() (string, []string, error) {
 			}
 			for _, directory := range directories {
 				candidate := filepath.Join(directory, name)
-				if runtime.GOOS == "windows" {
-					candidate += ".exe"
-				}
+				candidate += ".exe"
 				if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
 					path = candidate
 					break

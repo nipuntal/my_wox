@@ -3,7 +3,6 @@ package launcher
 import (
 	"encoding/json"
 	"os"
-	"runtime"
 	"testing"
 
 	"wox/common"
@@ -61,12 +60,6 @@ func TestImageThemeWindowFillStaysClear(t *testing.T) {
 		t.Fatalf("transparent frame fill = %#v, want a clear window", transparent.background)
 	}
 	wash := paletteForTheme(themeData{AppBackgroundColor: "#18201D80", AppBorderWidth: &borderWidth})
-	if runtime.GOOS == "linux" && !woxui.HasNativeWindowMaterial() {
-		if wash.background != (woxui.Color{R: 0x18, G: 0x20, B: 0x1D, A: 255}) {
-			t.Fatalf("linux wash = %#v, want opaque authored rgb", wash.background)
-		}
-		return
-	}
 	if wash.background.A != 0x80 {
 		t.Fatalf("wash alpha = %d, want 128", wash.background.A)
 	}

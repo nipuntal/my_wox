@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf16"
-	"wox/util"
 )
 
 func TestAppendExecuteAsAdministratorActionIsWindowsOnly(t *testing.T) {
@@ -15,26 +14,20 @@ func TestAppendExecuteAsAdministratorActionIsWindowsOnly(t *testing.T) {
 		Interpreter: "powershell",
 	})
 
-	if util.IsWindows() {
-		if len(actions) != 1 {
-			t.Fatalf("action count = %d, want 1 on Windows", len(actions))
-		}
-		action := actions[0]
-		if action.Id != "execute_as_administrator" {
-			t.Fatalf("action id = %q, want execute_as_administrator", action.Id)
-		}
-		if action.Name != "i18n:plugin_shell_execute_as_administrator" {
-			t.Fatalf("action name = %q", action.Name)
-		}
-		if action.PreventHideAfterAction {
-			t.Fatal("administrator action must hide the launcher so the UAC prompt is visible")
-		}
-		return
+	if len(actions) != 1 {
+		t.Fatalf("action count = %d, want 1 on Windows", len(actions))
 	}
-
-	if len(actions) != 0 {
-		t.Fatalf("action count = %d, want 0 off Windows", len(actions))
+	action := actions[0]
+	if action.Id != "execute_as_administrator" {
+		t.Fatalf("action id = %q, want execute_as_administrator", action.Id)
 	}
+	if action.Name != "i18n:plugin_shell_execute_as_administrator" {
+		t.Fatalf("action name = %q", action.Name)
+	}
+	if action.PreventHideAfterAction {
+		t.Fatal("administrator action must hide the launcher so the UAC prompt is visible")
+	}
+	return
 }
 
 func TestBuildElevatedShellLaunchEncodesPowerShellCommand(t *testing.T) {

@@ -919,10 +919,7 @@ func normalizeFolderFavoritePath(path string) (string, error) {
 }
 
 func isSameFolderPath(left string, right string) bool {
-	if util.IsWindows() || util.IsMacOS() {
-		return strings.EqualFold(left, right)
-	}
-	return left == right
+	return strings.EqualFold(left, right)
 }
 
 func (p *FolderPlugin) notifyFavoriteSettingError(ctx context.Context, messageKey string, err error) {
@@ -1006,9 +1003,6 @@ func getFolderPluginPathIcon(path string, isDir bool) common.WoxImage {
 		return common.NewWoxImageFileIcon(path)
 	}
 
-	if util.IsMacOS() && strings.EqualFold(filepath.Ext(strings.TrimRight(path, `/\`)), ".app") {
-		return common.NewWoxImageFileIcon(path)
-	}
 	return icons.Get(icons.PluginFolder)
 }
 

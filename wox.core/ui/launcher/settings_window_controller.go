@@ -107,16 +107,6 @@ func (c *settingsWindowController) setSettingChoiceTooltip(inside bool, text str
 
 // refreshSettingChoiceTooltip updates an already visible tooltip without another hover delay.
 func (c *settingsWindowController) refreshSettingChoiceTooltip(text string, anchor woxui.Rect) {
-	if util.IsLinux() {
-		if c.inlineTooltip != nil && c.inlineTooltip.Anchor == anchor {
-			c.inlineTooltipRevision.Add(1)
-			c.inlineTooltip.Text = text
-			c.invalidateSettingsWindow()
-			return
-		}
-		c.setSettingChoiceTooltip(true, text, anchor)
-		return
-	}
 	const name = "go-ui-setting-choice"
 	c.tooltips.tooltipMu.Lock()
 	previous, shown := c.tooltips.nativeHoverTooltipShown[name]
@@ -134,13 +124,6 @@ func (c *settingsWindowController) refreshSettingChoiceTooltip(text string, anch
 // setSettingsHoverTooltip shows one settings-window tooltip on the requested side.
 // Linux draws it inside the window; other platforms use a native tooltip window.
 func (c *settingsWindowController) setSettingsHoverTooltip(inside bool, text string, anchor woxui.Rect, side string) {
-	if util.IsLinux() {
-		c.tooltips.scheduleLinuxInlineTooltip(linuxInlineTooltipTarget{
-			revision: &c.inlineTooltipRevision, state: &c.inlineTooltip,
-			open: c.open, invalidate: c.invalidateSettingsWindow, job: "show settings inline tooltip",
-		}, inside, text, anchor, side)
-		return
-	}
 
 	c.tooltips.setNativeHoverTooltip(&c.choiceTooltipRevision, "go-ui-setting-choice", "update setting choice tooltip", inside, text, anchor, side, c.settingsNativeWindow)
 }

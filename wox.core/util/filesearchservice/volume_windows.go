@@ -1,11 +1,10 @@
-//go:build windows
-
 package filesearchservice
 
 import (
 	"fmt"
-	"golang.org/x/sys/windows"
 	"strings"
+
+	"golang.org/x/sys/windows"
 )
 
 const (

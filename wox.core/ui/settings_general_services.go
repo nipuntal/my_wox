@@ -22,10 +22,6 @@ import (
 	"wox/updater"
 	"wox/util"
 	"wox/util/font"
-	"wox/util/keyboard"
-	"wox/util/permission"
-	"wox/util/selection"
-	"wox/util/tray"
 	"wox/util/window"
 )
 
@@ -76,10 +72,9 @@ func (s *CoreServices) GeneralSettings(ctx context.Context, sessionID string) (c
 		HTTPProxyURL:                       woxSetting.HttpProxyUrl.Get(),
 		ShowPosition:                       woxSetting.ShowPosition.Get(),
 		ShowDisplay:                        woxSetting.ShowDisplay.Get(),
-		IsLinuxWaylandSession:              util.IsLinuxWaylandSession(),
-		SelectionQuerySupported:            selection.SupportsSelectionQuery(),
-		TrayQuerySupported:                 tray.SupportsQueryIcons(),
-		IsEvdevReadAvailable:               keyboard.IsEvdevReadAvailable(),
+		SelectionQuerySupported:            true,
+		TrayQuerySupported:                 true,
+		IsEvdevReadAvailable:               false,
 		EnableAutoBackup:                   woxSetting.EnableAutoBackup.Get(),
 		EnableAutoUpdate:                   woxSetting.EnableAutoUpdate.Get(),
 		ManagedUpdateCommand:               updater.ManagedUpdateCommand(),
@@ -123,28 +118,6 @@ func (s *CoreServices) AvailableLanguages(ctx context.Context, sessionID string)
 		}
 	}
 	return languages, nil
-}
-
-// MacOSPermissionStatus checks current permission state without prompting.
-func (s *CoreServices) MacOSPermissionStatus(ctx context.Context, sessionID string) (contract.MacOSPermissionStatus, error) {
-	ctx = uiServiceContext(ctx, sessionID)
-	status, err := permission.ProbeMacOSPermissionStatus(ctx)
-	if err != nil {
-		status = permission.GetMacOSPermissionStatusDirect(ctx)
-	}
-	return contract.MacOSPermissionStatus{
-		Accessibility:  string(status.Accessibility),
-		FullDiskAccess: string(status.FullDiskAccess),
-	}, nil
-}
-
-// OpenMacOSPermission opens the system privacy surface only after an explicit user action.
-func (s *CoreServices) OpenMacOSPermission(ctx context.Context, sessionID string, permissionType string) error {
-	if !permission.IsValidMacOSPermissionType(permission.MacOSPermissionType(permissionType)) {
-		return fmt.Errorf("invalid macOS permission type: %s", permissionType)
-	}
-	permission.OpenPrivacySecuritySettings(uiServiceContext(ctx, sessionID))
-	return nil
 }
 
 // LanguageBundle returns one validated translation table shared with the i18n manager.

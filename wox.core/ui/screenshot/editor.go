@@ -11,7 +11,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -1556,9 +1555,6 @@ func screenshotEditorActionTooltip(action screenshotEditorAction, configured Scr
 }
 
 func screenshotEditorSaveShortcut() string {
-	if runtime.GOOS == "darwin" {
-		return "⌘S"
-	}
 	return "Ctrl+S"
 }
 

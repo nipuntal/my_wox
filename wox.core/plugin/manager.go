@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -2076,10 +2075,6 @@ func (m *Manager) getActiveBrowserUrl(ctx context.Context) string {
 }
 
 func (m *Manager) getActiveFileExplorerPath(ctx context.Context) string {
-	// Supported on Windows (File Explorer) and macOS (Finder)
-	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
-		return ""
-	}
 
 	// Use platform-specific implementation via util/window
 	return window.GetActiveFileExplorerPath()

@@ -1,17 +1,18 @@
-//go:build windows && cgo
+//go:build cgo
 
 package windowhook
 
 import (
 	"fmt"
-	"github.com/lxn/win"
-	"golang.org/x/sys/windows"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
 	"unsafe"
 	woxui "wox/ui/runtime"
+
+	"github.com/lxn/win"
+	"golang.org/x/sys/windows"
 )
 
 // TestLocalStickyMovesSynchronously runs the real subclass on Wox's UI thread.

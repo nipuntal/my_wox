@@ -38,10 +38,8 @@ import (
 	"wox/util/clipboard"
 	"wox/util/imagecache"
 	"wox/util/mainthread"
-	"wox/util/ocr"
 	"wox/util/overlay"
 	"wox/util/overlay/imageoverlay"
-	"wox/util/permission"
 	"wox/util/power"
 	"wox/util/selection"
 	"wox/util/windowhook"
@@ -115,9 +113,6 @@ func runSupervisorRestore(ctx context.Context, payload json.RawMessage) error {
 
 func crashCaptureAssets() supervisor.CrashCaptureAssets {
 	var assets supervisor.CrashCaptureAssets
-	if !util.IsWindows() {
-		return assets
-	}
 	data, err := resource.OthersFS.ReadFile("others/crash_handler/WoxCrashHandler64.dll")
 	if err != nil {
 		return assets
@@ -137,18 +132,6 @@ func main() {
 		os.Exit(privacy.RunCleanupProcess(os.Args))
 	}
 
-	// Permission APIs cache an initial denial for the lifetime of a process. Run the
-	// passive checks before AppKit and the normal Wox lifecycle initialize so the
-	// parent can observe permissions granted while it is already running.
-	if permission.IsMacOSPermissionProbeProcess() {
-		if err := json.NewEncoder(os.Stdout).Encode(permission.GetMacOSPermissionStatusDirect(context.Background())); err != nil {
-			os.Exit(1)
-		}
-		return
-	}
-	if ocr.IsMacOSVisionOCRHelperProcess() {
-		os.Exit(ocr.RunMacOSVisionOCRHelper(os.Stdin, os.Stdout))
-	}
 	if supervisor.GetManager().IsSupervisorArg(os.Args) {
 		ctx := util.NewTraceContext()
 		if locationErr := util.GetLocation().Init(); locationErr != nil {
@@ -179,15 +162,13 @@ func main() {
 	if util.IsProd() && !strings.Contains(os.Getenv("GODEBUG"), "memprofilerate") {
 		runtime.MemProfileRate = 0
 	}
-	if (util.IsProd() || supervisor.DebugModeEnabled()) && util.IsWindows() {
+	if util.IsProd() || supervisor.DebugModeEnabled() {
 		// Let Windows Error Reporting observe fatal Go runtime failures so the
 		// registered out-of-process crash module can preserve a minidump.
 		debug.SetTraceback("wer")
 	} else if supervisor.DebugModeEnabled() {
 		debug.SetTraceback("system")
 	}
-	// GTK loads this file inside gtk_init, before run() reaches EnsureLinuxDesktopIcon.
-	resource.InstallLinuxDesktopIcon()
 	mainthread.SetDispatcher(func(fn func()) {
 		if err := woxui.Call(fn); err != nil {
 			panic(err)
@@ -300,17 +281,7 @@ func run() {
 		}
 	}
 
-	resource.EnsureLinuxDesktopIcon(ctx)
-	if desktopEntryReady := util.EnsureDeepLinkProtocolHandler(ctx); desktopEntryReady && util.ShouldRelaunchLinuxFromDesktopEntry(os.Args[1:]) {
-		util.GetLogger().Info(ctx, "Wayland session started without stable desktop identity, relaunching from Linux desktop entry")
-		if relaunchErr := util.RelaunchLinuxFromDesktopEntry(ctx); relaunchErr != nil {
-			util.GetLogger().Warn(ctx, fmt.Sprintf("failed to relaunch from Linux desktop entry: %s", relaunchErr.Error()))
-		} else {
-			util.GetLogger().Info(ctx, "relaunched from Linux desktop entry, exiting current process")
-			supervisor.GetManager().MarkCleanExit(ctx)
-			os.Exit(0)
-		}
-	}
+	util.EnsureDeepLinkProtocolHandler(ctx)
 
 	supervisor.GetManager().RecordRunStart(ctx, supervisor.GetManager().IsChildArg(os.Args))
 
@@ -479,7 +450,7 @@ func run() {
 		util.GetLogger().Error(ctx, fmt.Sprintf("failed to register hotkeys: %s", registerErr.Error()))
 	}
 
-	if util.IsWindows() {
+	{
 		loaderPath := filepath.Join(util.GetLocation().GetOthersDirectory(), "webview", "WebView2Loader.dll")
 		if util.IsFileExists(loaderPath) {
 			if err := os.Setenv("WOX_WEBVIEW2_LOADER_PATH", loaderPath); err != nil {
@@ -505,11 +476,9 @@ func run() {
 		return
 	}
 	showDatabaseRecovery(ctx, recoveredDatabase, recoverySyncReady)
-	if util.IsWindows() {
-		util.Go(ctx, "clean up window hook runtime", func() {
-			windowhook.CleanupRuntime(ctx)
-		})
-	}
+	util.Go(ctx, "clean up window hook runtime", func() {
+		windowhook.CleanupRuntime(ctx)
+	})
 	woxui.SetProtocolURLHandler(func(deeplink string) {
 		ui.GetUIManager().ProcessDeeplink(util.NewTraceContext(), deeplink)
 	})

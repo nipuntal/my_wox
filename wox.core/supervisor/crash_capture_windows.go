@@ -1,5 +1,3 @@
-//go:build windows
-
 package supervisor
 
 import (
@@ -9,8 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
-	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 	"io"
 	"os"
 	"path/filepath"
@@ -20,6 +16,9 @@ import (
 	"strings"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 const (

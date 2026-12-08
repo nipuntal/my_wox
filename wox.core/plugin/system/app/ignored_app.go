@@ -9,7 +9,6 @@ import (
 	"wox/common"
 	"wox/common/icons"
 	"wox/plugin"
-	"wox/util"
 	"wox/util/diagnostic"
 )
 
@@ -42,10 +41,7 @@ func appPathMatchKey(appPath string) string {
 	}
 
 	cleaned := filepath.Clean(appPath)
-	if util.IsWindows() {
-		return strings.ToLower(cleaned)
-	}
-	return cleaned
+	return strings.ToLower(cleaned)
 }
 
 func isIgnoredApp(info appInfo, ignored []ignoredApp) bool {

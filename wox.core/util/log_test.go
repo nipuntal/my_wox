@@ -3,7 +3,6 @@ package util
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -69,15 +68,6 @@ func TestClearHistoryPreservesActiveLogWriter(t *testing.T) {
 	}
 	if _, err := logger.fileWriter.Write([]byte("after cleanup\n")); err != nil {
 		t.Fatalf("core writer stopped after cleanup: %v", err)
-	}
-	if runtime.GOOS != "windows" {
-		info, err := os.Stat(logger.CurrentLogPath())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if perm := info.Mode().Perm(); perm != 0600 {
-			t.Fatalf("log file mode = %o, want 0600", perm)
-		}
 	}
 }
 

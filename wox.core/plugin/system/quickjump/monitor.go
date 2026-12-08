@@ -3,7 +3,6 @@ package quickjump
 import (
 	"strings"
 	"sync/atomic"
-	"wox/util"
 	"wox/util/keyboard"
 	"wox/util/window"
 )
@@ -14,10 +13,6 @@ const explorerOpenSearchEventKey = "open-search"
 func isExplorerOpenSearchShortcut(event keyboard.RawKeyEvent) bool {
 	requiredModifier := keyboard.ModifierCtrl
 	blockedModifiers := keyboard.ModifierShift | keyboard.ModifierAlt | keyboard.ModifierSuper
-	if util.IsMacOS() {
-		requiredModifier = keyboard.ModifierSuper
-		blockedModifiers = keyboard.ModifierShift | keyboard.ModifierAlt | keyboard.ModifierCtrl
-	}
 
 	return event.Type == keyboard.EventTypeKeyDown &&
 		(event.Key == keyboard.KeyG || strings.EqualFold(event.Character, "g")) &&

@@ -4,7 +4,6 @@ package query
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -74,9 +73,6 @@ func Test023LauncherQueryGroupJump(t *testing.T) {
 }
 
 func groupJumpModifier() woxui.KeyModifiers {
-	if runtime.GOOS == "darwin" {
-		return woxui.KeyModifierAlt
-	}
 	return woxui.KeyModifierControl
 }
 

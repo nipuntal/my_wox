@@ -17,15 +17,6 @@ func (s *session) syncTitleBar(tree *woxview.Tree) error {
 	if s.dockedTitle == docked {
 		return nil
 	}
-	controls := ui.TitleBarControls{}
-	if docked && boolValue(s.options.Closable, true) {
-		controls = ui.TitleBarControls{Height: component.TitleBarHeight, Close: true, Minimize: true, Maximize: boolValue(s.options.Resizable, false)}
-	}
-	if runtime.GOOS == "darwin" {
-		if err := s.window.SetTitleBarControls(controls); err != nil {
-			return err
-		}
-	}
 	s.dockedTitle = docked
 	return nil
 }
@@ -35,7 +26,7 @@ func (s *session) caption(width float32, theme component.ControlTheme) *woxview.
 	if !s.dockedTitle {
 		return nil
 	}
-	frame := &woxview.WindowCaption{AlignLeading: runtime.GOOS != "darwin"}
+	frame := &woxview.WindowCaption{AlignLeading: true}
 	if boolValue(s.options.Movable, false) {
 		frame.OnDrag = func() { _ = s.window.StartDragging() }
 	}
@@ -45,12 +36,8 @@ func (s *session) caption(width float32, theme component.ControlTheme) *woxview.
 	if !boolValue(s.options.Closable, true) {
 		return frame
 	}
-	if runtime.GOOS == "darwin" {
-		frame.LeadingInset = component.MacTitleBarControlsInset
-	} else {
-		frame.TrailingInset = component.TitleBarChromeWidth(runtime.GOOS, true, frame.OnZoom != nil)
-		frame.Controls = component.WindowCloseChrome(component.WindowCloseChromeProps{ID: "plugin-window-close", Platform: runtime.GOOS, Width: width, Theme: theme, Active: true, Maximized: s.restoreBounds.Width > 0, OnMaximize: frame.OnZoom, OnMinimize: func() { _ = s.window.Minimize() }, OnClose: func() { _ = s.closeNative() }})
-	}
+	frame.TrailingInset = component.TitleBarChromeWidth(runtime.GOOS, true, frame.OnZoom != nil)
+	frame.Controls = component.WindowCloseChrome(component.WindowCloseChromeProps{ID: "plugin-window-close", Platform: runtime.GOOS, Width: width, Theme: theme, Active: true, Maximized: s.restoreBounds.Width > 0, OnMaximize: frame.OnZoom, OnMinimize: func() { _ = s.window.Minimize() }, OnClose: func() { _ = s.closeNative() }})
 	return frame
 }
 

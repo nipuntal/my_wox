@@ -1,5 +1,3 @@
-//go:build windows
-
 #include "object_selection_windows.h"
 #include <windows.h>
 #include <UIAutomation.h>

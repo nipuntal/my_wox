@@ -7,7 +7,6 @@ import (
 	"wox/common"
 	"wox/common/icons"
 	"wox/plugin"
-	"wox/util"
 )
 
 // File icons from directory listings must not delay the first batch while the OS extracts them.
@@ -52,7 +51,7 @@ func TestIsDirectChildPath(t *testing.T) {
 	if isDirectChildPath(child, "", quickJumpPlugin.normalizePathKey) {
 		t.Fatal("empty current folder should not match")
 	}
-	if util.IsWindows() && !isDirectChildPath(`C:\Docs\readme.md`, `C:\docs`, quickJumpPlugin.normalizePathKey) {
+	if !isDirectChildPath(`C:\Docs\readme.md`, `C:\docs`, quickJumpPlugin.normalizePathKey) {
 		t.Fatal("windows current-folder matching should ignore case")
 	}
 }
@@ -206,10 +205,8 @@ func TestPrioritizeSavedQuickJumpPaths(t *testing.T) {
 	if len(unchanged) != len(results) || unchanged[1].Score != 10 {
 		t.Fatal("no saved paths must preserve ranking")
 	}
-	if util.IsWindows() {
-		ranked = prioritizeSavedQuickJumpPaths([]plugin.QueryResult{{SubTitle: `C:\DEV`, Score: 5}, {SubTitle: `C:\dev`, Score: 10}}, []string{`c:\dev`}, c.normalizePathKey)
-		if len(ranked) != 1 || len(ranked[0].Tails) != 1 {
-			t.Fatal("saved Windows paths must match without case sensitivity")
-		}
+	ranked = prioritizeSavedQuickJumpPaths([]plugin.QueryResult{{SubTitle: `C:\DEV`, Score: 5}, {SubTitle: `C:\dev`, Score: 10}}, []string{`c:\dev`}, c.normalizePathKey)
+	if len(ranked) != 1 || len(ranked[0].Tails) != 1 {
+		t.Fatal("saved Windows paths must match without case sensitivity")
 	}
 }

@@ -172,20 +172,11 @@ func (c *quickSwitchCoordinator) isCurrent(generation uint64) bool {
 
 func normalizeQuickSwitchPath(path string) string {
 	path = filepath.Clean(strings.TrimSpace(path))
-	if util.IsWindows() {
-		return strings.ToLower(path)
-	}
-	return path
+	return strings.ToLower(path)
 }
 
 func quickSwitchPlatformName() string {
-	if util.IsWindows() {
-		return "windows"
-	}
-	if util.IsMacOS() {
-		return "darwin"
-	}
-	return "linux"
+	return "windows"
 }
 
 func (c *QuickJumpPlugin) newQuickSwitchDeps() quickSwitchDeps {
@@ -232,23 +223,14 @@ func (c *QuickJumpPlugin) isQuickSwitchTargetCurrent(pid int, windowID string) b
 	if window.GetActiveWindowPid() != pid {
 		return false
 	}
-	if util.IsWindows() {
-		if strings.TrimSpace(windowID) == "" {
-			return false
-		}
-		currentID := strings.TrimSpace(window.GetActiveWindowId())
-		if currentID == "" {
-			currentID = strings.TrimSpace(GetOpenSaveDialogWindowIdByPid(pid))
-		}
-		return currentID == windowID
+	if strings.TrimSpace(windowID) == "" {
+		return false
 	}
-	if util.IsMacOS() {
-		if strings.TrimSpace(windowID) == "" {
-			return false
-		}
-		return strings.TrimSpace(window.GetActiveWindowId()) == windowID
+	currentID := strings.TrimSpace(window.GetActiveWindowId())
+	if currentID == "" {
+		currentID = strings.TrimSpace(GetOpenSaveDialogWindowIdByPid(pid))
 	}
-	return true
+	return currentID == windowID
 }
 
 // performFileDialogNavigation serializes Shell-hook and automation navigation so Quick Switch and user jumps cannot overlap.
@@ -257,7 +239,7 @@ func (c *QuickJumpPlugin) performFileDialogNavigation(ctx context.Context, windo
 	defer c.dialogNavigateMu.Unlock()
 	// Own pickers expose SetFolder directly. Never fall back to simulated
 	// confirmation when their HWND has expired or navigation fails.
-	if util.IsWindows() && pid == os.Getpid() {
+	if pid == os.Getpid() {
 		return navigateFileDialogWithHook(ctx, windowID, pid, folderPath)
 	}
 	browse := window.IsBrowseForFolderDialog(windowID, pid)

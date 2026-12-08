@@ -129,9 +129,6 @@ func TestFallbackHotkeyStringRecordsPunctuationCombos(t *testing.T) {
 
 func TestFallbackHotkeyStringAllowsStandaloneFunctionKeys(t *testing.T) {
 	want := "alt+space"
-	if runtime.GOOS == "darwin" {
-		want = "option+space"
-	}
 	if got := fallbackHotkeyString(woxui.KeyEvent{Key: woxui.KeySpace, Down: true, Modifiers: woxui.KeyModifierAlt}); got != want {
 		t.Fatalf("Alt+Space = %q", got)
 	}
@@ -417,9 +414,6 @@ func TestActionFormPrimaryEnterSavesWhileRecording(t *testing.T) {
 	recording.display = "ctrl+shift+,"
 	recording.checking = true
 	saveHotkey := "ctrl+enter"
-	if runtime.GOOS == "darwin" {
-		saveHotkey = "command+enter"
-	}
 	if err := app.hotkeyRecording.applyRecordedHotkey(recordedHotkeyPayload{Hotkey: saveHotkey, Kind: "normalCombo"}); err != nil {
 		t.Fatal(err)
 	}
@@ -537,9 +531,6 @@ func TestInAppHotkeyConflicts(t *testing.T) {
 		NavigationBindings: "emacs", QueryHotkeys: []queryHotkeySetting{{Hotkey: "alt+q"}, {Hotkey: "alt+d", Disabled: true}},
 	})
 	modifier := "alt+"
-	if runtime.GOOS == "darwin" {
-		modifier = "ctrl+"
-	}
 	for _, tc := range []struct{ key, hotkey, want string }{
 		{"RefinementHotkey", "alt+k", "Already used by Actions"},
 		{"ActionPanelHotkey", "alt+g", "Already used by Filters"},

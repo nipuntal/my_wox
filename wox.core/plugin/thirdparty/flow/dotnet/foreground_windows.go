@@ -1,5 +1,3 @@
-//go:build windows
-
 package dotnet
 
 import "golang.org/x/sys/windows"

@@ -126,11 +126,6 @@ func (u *uiImpl) OpenOnboardingWindow(ctx context.Context) {
 	u.applyView(ctx, "open onboarding", func(view contract.View) error { return view.OpenOnboarding(ctx) })
 }
 
-// OpenMacOSPermissionFlow asks the UI host to present the native permission guide for one permission.
-func (u *uiImpl) OpenMacOSPermissionFlow(ctx context.Context, permissionType string) {
-	u.applyView(ctx, "open macOS permission flow", func(view contract.View) error { return view.OpenMacOSPermissionFlow(ctx, permissionType) })
-}
-
 func (u *uiImpl) GetAllThemes(ctx context.Context) []common.Theme {
 	return GetUIManager().GetAllThemes(ctx)
 }
@@ -472,7 +467,7 @@ func getShowOptions(ctx context.Context, showContext common.ShowContext) contrac
 				position = NewMouseScreenPositionWithOptions(ctx, windowWidth, maxResultCount, showQueryBox, !hideToolbar)
 			}
 		case setting.PositionTypeSpecificScreen:
-			position = NewSpecificScreenPositionWithOptions(ctx, windowWidth, maxResultCount, showQueryBox, !hideToolbar, woxSetting.ShowDisplay.Get(), !util.IsLinux())
+			position = NewSpecificScreenPositionWithOptions(ctx, windowWidth, maxResultCount, showQueryBox, !hideToolbar, woxSetting.ShowDisplay.Get(), true)
 		default: // Default to mouse screen
 			position = NewMouseScreenPositionWithOptions(ctx, windowWidth, maxResultCount, showQueryBox, !hideToolbar)
 		}

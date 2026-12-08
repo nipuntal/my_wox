@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -150,9 +149,6 @@ func waitForAttentionInboxOpened(t *testing.T, ctx context.Context, client *auto
 }
 
 func primaryModifier() woxui.KeyModifiers {
-	if runtime.GOOS == "darwin" {
-		return woxui.KeyModifierMeta
-	}
 	return woxui.KeyModifierControl
 }
 

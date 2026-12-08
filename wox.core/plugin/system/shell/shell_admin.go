@@ -26,9 +26,6 @@ type elevatedShellLaunch struct {
 
 // appendExecuteAsAdministratorAction adds the Windows-only elevated run action.
 func (s *ShellPlugin) appendExecuteAsAdministratorAction(actions []plugin.QueryResultAction, data shellContextData) []plugin.QueryResultAction {
-	if !util.IsWindows() {
-		return actions
-	}
 	return append(actions, s.buildExecuteAsAdministratorAction(data))
 }
 
@@ -160,9 +157,7 @@ func elevatedInterpreterFile(interpreter string) string {
 	case "bash":
 		candidates = []string{"bash.exe", "bash"}
 	case "python", "python3", "node", "zsh", "sh":
-		if util.IsWindows() {
-			candidates = []string{interpreter + ".exe", interpreter}
-		}
+		candidates = []string{interpreter + ".exe", interpreter}
 	}
 
 	for _, name := range candidates {

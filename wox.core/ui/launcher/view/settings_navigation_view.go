@@ -3,8 +3,6 @@ package view
 import (
 	"fmt"
 
-	"wox/util"
-
 	woxcomponent "wox/ui/launcher/component"
 	woxui "wox/ui/runtime"
 	woxwidget "wox/ui/widget"
@@ -81,7 +79,7 @@ func settingsRailBackground(theme woxcomponent.ControlTheme, linux bool) woxui.C
 
 // SettingsRail builds the settings navigation rail.
 func SettingsRail(props SettingsRailProps) woxwidget.Widget {
-	railColor := settingsRailBackground(props.Theme, util.IsLinux())
+	railColor := settingsRailBackground(props.Theme, false)
 	rail := woxwidget.Container{
 		Width: props.Width, Height: props.Height, Color: railColor, Padding: woxwidget.UniformInsets(14),
 		Child: woxwidget.LayoutBuilder{Build: func(size woxui.Size) woxwidget.Widget {

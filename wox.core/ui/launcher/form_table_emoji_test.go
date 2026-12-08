@@ -161,8 +161,7 @@ func trayQueryEditorTestApp(t *testing.T) *App {
 	t.Helper()
 	deps := CommonDeps{}
 	form := newGeneralQuerySettingsForm(settingsData{
-		TrayQueries:           json.RawMessage(`[{"Icon":{"ImageType":"emoji","ImageData":"📋"},"Query":"clipboard"}]`),
-		IsLinuxWaylandSession: false,
+		TrayQueries: json.RawMessage(`[{"Icon":{"ImageType":"emoji","ImageData":"📋"},"Query":"clipboard"}]`),
 	})
 	general := newGeneralSettingsController(deps, newSharedEditState())
 	general.SetForm(&form)

@@ -4,7 +4,6 @@ package query
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -21,9 +20,6 @@ func Test033LauncherPreviewQueryScope(t *testing.T) {
 	smoke.Case(t, func(ctx context.Context, client *automationdriver.Client) {
 		smoke.ShowLauncher(t, ctx, client)
 		modifier := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierMeta
-		}
 		for _, scenario := range []struct {
 			query   string
 			preview bool

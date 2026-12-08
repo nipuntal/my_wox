@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -1041,12 +1040,6 @@ func TestGroupSelectionIndexJumpsByGroup(t *testing.T) {
 
 func TestQueryGroupJumpModifierAvoidsMacOSCommandArrows(t *testing.T) {
 	got := queryGroupJumpModifier()
-	if runtime.GOOS == "darwin" {
-		if got != woxui.KeyModifierAlt {
-			t.Fatalf("macOS group jump modifier = %v, want Option", got)
-		}
-		return
-	}
 	if got != woxui.KeyModifierControl {
 		t.Fatalf("group jump modifier = %v, want Control", got)
 	}

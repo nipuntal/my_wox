@@ -3,7 +3,6 @@ package launcher
 import (
 	"context"
 	"fmt"
-	"runtime"
 	"strings"
 	"time"
 
@@ -15,9 +14,6 @@ import (
 )
 
 func primaryHotkey(key string) string {
-	if runtime.GOOS == "darwin" {
-		return "command+" + key
-	}
 	return "control+" + key
 }
 

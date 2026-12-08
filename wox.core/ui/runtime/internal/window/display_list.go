@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"math"
-	"runtime"
 )
 
 // FontWeight names portable text weights without exposing platform numeric values.
@@ -438,10 +437,6 @@ func (d *DisplayList) RenderedFloatingMaterialRects() []Rect {
 // its material can sample the backdrop, until floating panels cover the WebView.
 func (d *DisplayList) DeferEmbeddedSurfaceOverlay(rect Rect) {
 	if d == nil || rect.Width <= 0 || rect.Height <= 0 {
-		return
-	}
-	if runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
-		d.BeginEmbeddedSurfaceOverlay(rect)
 		return
 	}
 	d.pendingEmbeddedOverlay = rect

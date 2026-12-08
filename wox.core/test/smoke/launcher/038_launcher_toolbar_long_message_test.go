@@ -4,7 +4,6 @@ package query
 
 import (
 	"context"
-	"runtime"
 	"testing"
 
 	"wox/test/automationdriver"
@@ -31,9 +30,6 @@ func Test038LauncherToolbarLongMessage(t *testing.T) {
 		}
 		smoke.AssertNoDiagnostics(t, snapshot)
 		modifier := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierMeta
-		}
 		if err := client.PressKey(ctx, woxui.Key("t"), modifier); err != nil {
 			t.Fatal(err)
 		}

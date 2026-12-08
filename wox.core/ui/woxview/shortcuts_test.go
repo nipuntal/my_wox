@@ -1,7 +1,6 @@
 package woxview
 
 import (
-	"runtime"
 	"testing"
 
 	ui "wox/ui/runtime"
@@ -25,9 +24,6 @@ func TestShortcutScopes(t *testing.T) {
 	render := func() { renderLayout(host, 300, 240, 1.5) }
 	render()
 	modifier := ui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = ui.KeyModifierMeta
-	}
 	shortcut := ui.KeyEvent{Key: ui.KeyEnter, Modifiers: modifier, Down: true}
 	if !host.Key(shortcut) || len(events) != 1 || events[0].Handler != "global" {
 		t.Fatal("window shortcut required focus")

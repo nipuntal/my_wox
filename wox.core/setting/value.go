@@ -86,11 +86,7 @@ func NewWoxSettingValueWithValidator[T any](store *WoxSettingStore, key string, 
 
 func NewPlatformValue[T any](store *WoxSettingStore, key string, winValue T, macValue T, linuxValue T) *PlatformValue[T] {
 	currentDefaultValue := linuxValue
-	if util.IsWindows() {
-		currentDefaultValue = winValue
-	} else if util.IsMacOS() {
-		currentDefaultValue = macValue
-	}
+	currentDefaultValue = winValue
 
 	// PlatformValue binds its physical storage key once at construction, so the
 	// inherited Get/Set methods operate on MainHotkey@darwin-style keys directly.

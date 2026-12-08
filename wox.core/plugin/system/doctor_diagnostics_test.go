@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -68,8 +67,7 @@ func TestDoctorDiagnosticExportsExcludePrivateSourceData(t *testing.T) {
 		}
 		return nil
 	})
-	report.OS = "linux"
-	report.LinuxEnvironment = &linuxEnvironment{Desktop: linuxDesktopKDE, DisplayProtocol: linuxDisplayWayland}
+	report.OS = "windows"
 	report.UI.Displays = []ui.DisplayDiagnosticInfo{{
 		LogicalBounds: screen.Rect{X: -1280, Width: 1280, Height: 720},
 		PixelBounds:   screen.Rect{X: -1920, Width: 1920, Height: 1080},
@@ -93,8 +91,7 @@ func TestDoctorDiagnosticExportsExcludePrivateSourceData(t *testing.T) {
 		t.Fatal(err)
 	}
 	if decoded.SchemaVersion != 1 || len(decoded.Checks) != 1 || len(decoded.Hosts) != 1 || decoded.Hosts[0].StartFailure != "" ||
-		len(decoded.PluginQueries) != 3 || decoded.PluginQueries[0].P95Millis != 27 || decoded.LinuxEnvironment == nil ||
-		decoded.LinuxEnvironment.DisplayProtocol != linuxDisplayWayland {
+		len(decoded.PluginQueries) != 3 || decoded.PluginQueries[0].P95Millis != 27 {
 		t.Fatalf("report lost diagnostic data: %+v", decoded)
 	}
 	if result := decoded.PluginQueries[0]; result.System || result.PluginID != thirdPartyID || result.PluginName != thirdPartyName || result.Runtime != doctorPluginRuntimePython {
@@ -108,7 +105,7 @@ func TestDoctorDiagnosticExportsExcludePrivateSourceData(t *testing.T) {
 	}
 	markdown := report.markdown(ctx)
 	const thirdPartyMarkdown = "`` Example `[Plug-in](https://example.test)` ``"
-	for _, value := range []string{thirdPartyMarkdown, thirdPartyID, common.DoctorPluginID, "KDE / Wayland", "1280x720", "1920x1080", "-1280", "-1920", "1.50×", "4 queries · 2 slow · 1 panics"} {
+	for _, value := range []string{thirdPartyMarkdown, thirdPartyID, common.DoctorPluginID, "1280x720", "1920x1080", "-1280", "-1920", "1.50×", "4 queries · 2 slow · 1 panics"} {
 		if !strings.Contains(markdown, value) {
 			t.Errorf("Markdown missing %q", value)
 		}
@@ -122,25 +119,5 @@ func TestDoctorDiagnosticExportsExcludePrivateSourceData(t *testing.T) {
 				t.Fatalf("diagnostic export contains `%s`", secret)
 			}
 		}
-	}
-}
-
-func TestLinuxDiagnosticEnvironmentUsesKnownLabels(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("Linux desktop session detection")
-	}
-	for _, key := range []string{"XDG_SESSION_DESKTOP", "DESKTOP_SESSION", "GDMSESSION", "GNOME_DESKTOP_SESSION_ID", "DISPLAY", "WAYLAND_DISPLAY"} {
-		t.Setenv(key, "")
-	}
-	t.Setenv("XDG_SESSION_TYPE", "x11")
-	t.Setenv("XDG_CURRENT_DESKTOP", "/home/alice/private-session")
-	if got := currentLinuxEnvironment(); got != (linuxEnvironment{linuxDesktopOther, linuxDisplayX11}) {
-		t.Fatalf("unknown desktop must collapse to other: %+v", got)
-	}
-	t.Setenv("XDG_SESSION_TYPE", "wayland")
-	t.Setenv("WAYLAND_DISPLAY", "/home/alice/private-socket")
-	t.Setenv("XDG_CURRENT_DESKTOP", "Hyprland:/home/alice/private-session")
-	if got := currentLinuxEnvironment(); got != (linuxEnvironment{linuxDesktopHyprland, linuxDisplayWayland}) {
-		t.Fatalf("expected only known labels for Hyprland: %+v", got)
 	}
 }

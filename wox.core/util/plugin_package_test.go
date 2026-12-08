@@ -3,7 +3,6 @@ package util
 import (
 	"net/url"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -70,24 +69,14 @@ func TestCollectStartupDeepLinksConvertsPluginPackages(t *testing.T) {
 }
 
 func TestPluginPackagePathFromArgAcceptsFileURL(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		got, ok := PluginPackagePathFromArg("file:///C:/Users/demo/plugin.wox")
-		if !ok {
-			t.Fatal("expected Windows file URL to be accepted")
-		}
-		if !strings.EqualFold(got, `C:\Users\demo\plugin.wox`) {
-			t.Fatalf("path = %q, want C:\\Users\\demo\\plugin.wox", got)
-		}
-		return
-	}
-
-	got, ok := PluginPackagePathFromArg("file:///tmp/My%20Plugin.wox")
+	got, ok := PluginPackagePathFromArg("file:///C:/Users/demo/plugin.wox")
 	if !ok {
-		t.Fatal("expected file URL to be accepted")
+		t.Fatal("expected Windows file URL to be accepted")
 	}
-	if got != "/tmp/My Plugin.wox" {
-		t.Fatalf("path = %q, want /tmp/My Plugin.wox", got)
+	if !strings.EqualFold(got, `C:\Users\demo\plugin.wox`) {
+		t.Fatalf("path = %q, want C:\\Users\\demo\\plugin.wox", got)
 	}
+	return
 }
 
 func TestPluginPackageInstallDeepLinkEscapesPath(t *testing.T) {

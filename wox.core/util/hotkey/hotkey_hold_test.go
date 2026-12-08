@@ -2,7 +2,6 @@ package hotkey
 
 import (
 	"context"
-	"runtime"
 	"testing"
 	"time"
 	"wox/util/keyboard"
@@ -19,9 +18,6 @@ func TestWinModifierOwnersMaskRelease(t *testing.T) {
 			var err error
 			switch mode {
 			case "launcher":
-				if runtime.GOOS != "windows" {
-					t.Skip("single Win launcher shortcut is Windows-only")
-				}
 				err = hk.Register(context.Background(), "left_win", func() {})
 			case "press":
 				err = hk.RegisterWithModifierPress(context.Background(), "left_win", func() {})
@@ -42,7 +38,7 @@ func TestWinModifierOwnersMaskRelease(t *testing.T) {
 					t.Fatal("Win+E must reach the OS")
 				}
 				rawHandler()(rawModifierEvent(keyboard.EventTypeKeyUp, keyboard.KeyE))
-				wantMask := runtime.GOOS == "windows" && (key == keyboard.KeyLeftSuper || mode == "double")
+				wantMask := (key == keyboard.KeyLeftSuper || mode == "double")
 				if masked := rawHandler()(rawModifierEvent(keyboard.EventTypeKeyUp, key)); masked != wantMask {
 					t.Fatalf("Win-up masked=%t, want %t for %v", masked, wantMask, key)
 				}
@@ -213,9 +209,6 @@ func TestHoldModifierTrackingKeepsLeftAndRightShiftDistinct(t *testing.T) {
 }
 
 func TestHoldModifierTrackingClearsStuckModifierFromOS(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("physical modifier reconciliation is Windows-only")
-	}
 	rawHandler, restore := captureRawKeyListenerForTest(t)
 	defer restore()
 
@@ -261,12 +254,8 @@ func TestHoldModifierReconciliationPlatformBoundary(t *testing.T) {
 	if !holdModifierPressed[keyboard.KeyLeftShift] {
 		t.Fatal("the current hook event must not be invalidated by physical state")
 	}
-	if runtime.GOOS == "windows" {
-		if holdModifierPressed[keyboard.KeyLeftCtrl] || queries != 1 {
-			t.Fatal("Windows should query and clear the stale modifier")
-		}
-	} else if !holdModifierPressed[keyboard.KeyLeftCtrl] || queries != 0 {
-		t.Fatal("other platforms must preserve raw event state without physical queries")
+	if holdModifierPressed[keyboard.KeyLeftCtrl] || queries != 1 {
+		t.Fatal("Windows should query and clear the stale modifier")
 	}
 }
 
@@ -322,9 +311,6 @@ func assertNoSignal(t *testing.T, ch <-chan struct{}, label string) {
 
 // TestPartialWinChordKeepsStart verifies that registration alone does not own Win.
 func TestPartialWinChordKeepsStart(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("Windows release masking")
-	}
 	for _, hold := range []bool{false, true} {
 		raw, restore := captureRawKeyListenerForTest(t)
 		hk := &Hotkey{}

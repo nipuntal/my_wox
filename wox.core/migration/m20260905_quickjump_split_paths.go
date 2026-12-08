@@ -197,10 +197,7 @@ func isCurrentPlatformQuickJumpPath(path string) bool {
 	if path == "" {
 		return false
 	}
-	if util.IsWindows() {
-		return isWindowsQuickJumpPath(path)
-	}
-	return isUnixQuickJumpPath(path)
+	return isWindowsQuickJumpPath(path)
 }
 
 func isWindowsQuickJumpPath(path string) bool {

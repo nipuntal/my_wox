@@ -1,5 +1,3 @@
-//go:build windows
-
 package window
 
 // Windows has no per-region backdrop: DWM Acrylic and Mica apply to a whole HWND.

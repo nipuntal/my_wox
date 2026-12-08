@@ -429,7 +429,7 @@ func scanColumnNames(ctx context.Context, view column.View, query SearchQuery, l
 			}
 			recycled := false
 			if stable {
-				recycled = pathInWindowsRecycleBin(base.DirectoryPath(base.RowDirectory[parentRow])) || parentRow == 0 && strings.EqualFold(record.Name, "$Recycle.Bin") && runtime.GOOS == "windows"
+				recycled = pathInWindowsRecycleBin(base.DirectoryPath(base.RowDirectory[parentRow])) || parentRow == 0 && strings.EqualFold(record.Name, "$Recycle.Bin")
 			} else {
 				recycled = recordInWindowsRecycleBin(view, record, recycleParents)
 			}
@@ -607,7 +607,7 @@ const recycleBinRankPenalty int64 = 2_000_000
 // pathInWindowsRecycleBin reports paths whose first segment under a drive root
 // is $Recycle.Bin. A same-named folder anywhere else stays a normal directory.
 func pathInWindowsRecycleBin(path string) bool {
-	if runtime.GOOS != "windows" || strings.IndexByte(path, '$') < 0 {
+	if strings.IndexByte(path, '$') < 0 {
 		return false
 	}
 	clean := filepath.Clean(path)
@@ -628,7 +628,7 @@ func pathInWindowsRecycleBin(path string) bool {
 // Name ranking decides the top K before paths are built, so ancestry is checked
 // from parent ids and remembered for the many files that share one SID folder.
 func recordInWindowsRecycleBin(view column.View, record column.Record, cache map[uint64]bool) bool {
-	if runtime.GOOS != "windows" || view.Base == nil {
+	if view.Base == nil {
 		return false
 	}
 	if strings.EqualFold(record.Name, "$Recycle.Bin") && record.ParentID == view.Base.IDs[0] {

@@ -1,11 +1,10 @@
-//go:build windows && cgo
+//go:build cgo
 
 package quickjump
 
 import (
 	"context"
 	"fmt"
-	"github.com/lxn/win"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +12,8 @@ import (
 	"time"
 	woxui "wox/ui/runtime"
 	"wox/util/window"
+
+	"github.com/lxn/win"
 )
 
 // TestOwnedFileDialogLifecycle exercises real COM pickers and the monitor bridge.

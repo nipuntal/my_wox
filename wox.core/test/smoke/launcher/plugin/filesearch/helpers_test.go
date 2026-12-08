@@ -41,9 +41,7 @@ var (
 
 // fileSearchSettingFieldID accounts for the Windows-only file-index-service row.
 func fileSearchSettingFieldID(index int) string {
-	if runtime.GOOS == "windows" {
-		index++
-	}
+	index++
 	return fmt.Sprintf("plugin-settings-field-%d", index)
 }
 
@@ -238,14 +236,6 @@ func fileSearchDatabasePathExists(databasePath, table, path string) (bool, error
 		return false, err
 	}
 	defer database.Close()
-	if runtime.GOOS != "windows" {
-		var count int
-		err = database.QueryRow("SELECT COUNT(*) FROM "+table+" WHERE path = ?", filepath.Clean(path)).Scan(&count)
-		if err != nil {
-			return false, err
-		}
-		return count > 0, nil
-	}
 
 	// SQLite NOCASE only handles ASCII, so compare Windows paths in Go to preserve Unicode case folding.
 	rows, err := database.Query("SELECT path FROM " + table)
@@ -356,10 +346,7 @@ func fileSearchResultByPath(snapshot woxwidget.AutomationSnapshot, path string) 
 func fileSearchPathsEqual(left, right string) bool {
 	left = filepath.Clean(left)
 	right = filepath.Clean(right)
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(left, right)
-	}
-	return left == right
+	return strings.EqualFold(left, right)
 }
 
 func removeFileSearchFixture(t *testing.T, path string) {
@@ -451,10 +438,7 @@ func removeFileSearchIgnorePattern(t *testing.T, client *automationdriver.Client
 func fileSearchIgnorePatternsEqual(left, right string) bool {
 	left = path.Clean(strings.TrimSpace(strings.ReplaceAll(left, "\\", "/")))
 	right = path.Clean(strings.TrimSpace(strings.ReplaceAll(right, "\\", "/")))
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(left, right)
-	}
-	return left == right
+	return strings.EqualFold(left, right)
 }
 
 func fileSearchIgnorePatternsSettingKey() string {

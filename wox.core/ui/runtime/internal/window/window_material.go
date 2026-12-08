@@ -1,7 +1,6 @@
 package window
 
 import (
-	"runtime"
 	"sync/atomic"
 )
 
@@ -53,9 +52,6 @@ func HasNativeWindowMaterial() bool {
 // Linux default material uses a square surface. Authored chrome bypasses this
 // helper and supplies its own radius to both the present clip and the blur region.
 func NativeWindowCornerRadius(requested float32) float32 {
-	if runtime.GOOS == "linux" && HasNativeWindowMaterial() {
-		return 0
-	}
 	return requested
 }
 

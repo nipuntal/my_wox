@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"errors"
-	"runtime"
 	"testing"
 
 	"wox/setting"
@@ -56,9 +55,6 @@ func TestNavigationSelectsResultsWithoutEditingQuery(t *testing.T) {
 	})
 	app.generalSettings.ApplyData(settingsData{NavigationBindings: setting.NavigationBindingModeVim})
 	modifier := woxui.KeyModifierAlt
-	if runtime.GOOS == "darwin" {
-		modifier = woxui.KeyModifierControl
-	}
 	if !app.onKey(woxui.KeyEvent{Key: "j", Modifiers: modifier, Down: true}) || app.resultList.selected != 1 {
 		t.Fatal("Vim down should select the next result")
 	}
@@ -102,9 +98,6 @@ func TestNavigationSettingsOnHotkeyPage(t *testing.T) {
 				t.Fatalf("navigation choices = %+v", item)
 			}
 			modifier := "Alt"
-			if runtime.GOOS == "darwin" {
-				modifier = "Ctrl"
-			}
 			if settingValueLabel(item) != "Vim" || item.choices[1].label != "Emacs" || item.choiceDescriptions[string(setting.NavigationBindingModeEmacs)] != modifier+" + B/F/P/N" || item.choiceDescriptions[string(setting.NavigationBindingModeVim)] != modifier+" + H/J/K/L" {
 				t.Fatalf("navigation labels or descriptions = %+v", item)
 			}
@@ -121,12 +114,7 @@ func TestNavigationInActionPanel(t *testing.T) {
 	})
 	app.generalSettings.ApplyData(settingsData{NavigationBindings: setting.NavigationBindingModeVim})
 	modifier := woxui.KeyModifierAlt
-	if runtime.GOOS == "darwin" {
-		modifier = woxui.KeyModifierControl
-		app.resultList.results[0].Actions[0].Hotkey = "ctrl+j"
-	} else {
-		app.resultList.results[0].Actions[0].Hotkey = "alt+j"
-	}
+	app.resultList.results[0].Actions[0].Hotkey = "alt+j"
 	if !app.actions.onActionKey(woxui.KeyEvent{Key: "j", Modifiers: modifier, Down: true}) || app.actions.actionSelected != 1 {
 		t.Fatal("Vim down should select the next action")
 	}

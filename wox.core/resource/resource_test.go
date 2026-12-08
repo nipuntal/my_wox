@@ -5,11 +5,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"testing"
 	"wox/internal/assetfs"
-	"wox/util"
 )
 
 func TestOnlyDefaultLanguagesAreEmbedded(t *testing.T) {
@@ -23,40 +21,6 @@ func TestOnlyDefaultLanguagesAreEmbedded(t *testing.T) {
 	}
 	if !slices.Equal(names, []string{"en_US.json", "zh_CN.json"}) {
 		t.Fatalf("embedded language files = %v", names)
-	}
-}
-
-func TestInstallLinuxDesktopIconWritesEmbeddedPNG(t *testing.T) {
-	if !util.IsLinux() {
-		t.Skip("linux desktop icon")
-	}
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-
-	InstallLinuxDesktopIcon()
-	iconPath, err := util.LinuxDesktopIconPath()
-	if err != nil {
-		t.Fatalf("icon path: %v", err)
-	}
-	got, err := os.ReadFile(iconPath)
-	if err != nil {
-		t.Fatalf("read icon: %v", err)
-	}
-	if !bytes.Equal(got, appIcon) {
-		t.Fatalf("icon bytes = %d, embedded = %d", len(got), len(appIcon))
-	}
-
-	info, err := os.Stat(iconPath)
-	if err != nil {
-		t.Fatalf("stat icon: %v", err)
-	}
-	InstallLinuxDesktopIcon()
-	again, err := os.Stat(iconPath)
-	if err != nil {
-		t.Fatalf("stat icon after second install: %v", err)
-	}
-	if !again.ModTime().Equal(info.ModTime()) {
-		t.Fatal("second install rewrote an unchanged icon")
 	}
 }
 
@@ -180,16 +144,6 @@ func TestExtractedResourcesMatchSources(t *testing.T) {
 			}
 			if !bytes.Equal(actual, original) {
 				t.Errorf("extracted bytes differ: %s", name)
-			}
-			if runtime.GOOS != "windows" {
-				info, err := os.Stat(output)
-				if err != nil {
-					return err
-				}
-				executable := group.root == "others" && (relative == "recording/ffmpeg" || relative == "recording/gst-launch-1.0")
-				if (info.Mode().Perm()&0111 != 0) != executable {
-					t.Errorf("unexpected permissions: %s: %v", name, info.Mode())
-				}
 			}
 			return nil
 		})

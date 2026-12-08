@@ -1,7 +1,6 @@
 package overlay
 
 import (
-	"runtime"
 	"testing"
 
 	"wox/common"
@@ -22,9 +21,7 @@ func TestStickyWindowIdentityAndDismissal(t *testing.T) {
 	}
 	target.Id = options.StickyWindowId
 	want := woxui.Rect{X: -1800, Y: -150, Width: 900, Height: 600}
-	if runtime.GOOS == "windows" {
-		want = woxui.Rect{X: -1200, Y: -100, Width: 600, Height: 400}
-	}
+	want = woxui.Rect{X: -1200, Y: -100, Width: 600, Height: 400}
 	if got, ok := stickyWindowBounds(options, target, displays); !ok || got != want {
 		t.Fatalf("tracked window bounds = %+v, %v, want %+v", got, ok, want)
 	}
@@ -175,10 +172,7 @@ func TestHUDSurfaceIsOpaqueOnLinuxWithTranslucentTheme(t *testing.T) {
 	if panel.Color != CurrentThemeChrome().Background {
 		t.Fatalf("hud surface fill = %#v, want chrome %#v", panel.Color, CurrentThemeChrome().Background)
 	}
-	if runtime.GOOS == "linux" && !woxui.HasNativeWindowMaterial() && panel.Color.A != 255 {
-		t.Fatalf("linux hud surface fill = %#v, want opaque when compositor blur is unavailable", panel.Color)
-	}
-	if runtime.GOOS != "linux" && panel.Color.A == 255 {
+	if panel.Color.A == 255 {
 		t.Fatalf("non-linux hud surface fill = %#v, want theme alpha so acrylic shows through", panel.Color)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -68,22 +67,7 @@ func TestControlSubmitRunsAfterExit(t *testing.T) {
 func setupSupervisorTest(t *testing.T) string {
 	t.Helper()
 	var directory string
-	if runtime.GOOS == "windows" {
-		directory = t.TempDir()
-	} else {
-		// Unix sockets have a short path limit; macOS's default temp directory
-		// plus a descriptive test name can exceed it before the socket suffix.
-		var err error
-		directory, err = os.MkdirTemp("/tmp", "wox-supervisor-")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := os.RemoveAll(directory); err != nil {
-				t.Error(err)
-			}
-		})
-	}
+	directory = t.TempDir()
 	SetDataDirectory(directory)
 	SetControlAddress("")
 	t.Setenv(controlAddressEnv, newControlAddress())

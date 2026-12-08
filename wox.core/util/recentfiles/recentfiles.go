@@ -3,7 +3,6 @@ package recentfiles
 import (
 	"context"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -34,10 +33,7 @@ func normalizeLimit(limit int) int {
 
 func recentFileKey(path string) string {
 	cleaned := filepath.Clean(path)
-	if runtime.GOOS == "windows" {
-		return strings.ToLower(cleaned)
-	}
-	return cleaned
+	return strings.ToLower(cleaned)
 }
 
 // keepExistingRecentFile drops blanks and duplicate paths after OS listing.

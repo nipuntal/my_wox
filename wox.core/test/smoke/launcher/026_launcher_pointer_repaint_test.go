@@ -4,7 +4,6 @@ package query
 
 import (
 	"context"
-	"runtime"
 	"testing"
 	"wox/test/automationdriver"
 	"wox/test/smoke"
@@ -13,9 +12,6 @@ import (
 
 // Test026LauncherPointerRepaint checks real hover, scrollbar animation and wheel frames with a fixed preview.
 func Test026LauncherPointerRepaint(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("Windows retained-buffer repaint contract")
-	}
 	smoke.Case(t, func(ctx context.Context, client *automationdriver.Client) {
 		smoke.ShowLauncher(t, ctx, client)
 		snapshot := smoke.SetLauncherQueryAndWaitComplete(t, ctx, client, "wox-smoke list-500 preview")

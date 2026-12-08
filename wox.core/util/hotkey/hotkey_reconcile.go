@@ -3,13 +3,12 @@ package hotkey
 import (
 	"context"
 	"fmt"
-	"wox/util"
 )
 
 // ReconcileIndependent changes only replaced registrations on platforms with independent native hotkeys.
 // The caller supplies unchanged physical chords and the exact previously active specs for rollback.
 func (g *Group) ReconcileIndependent(ctx context.Context, previous, next []Spec, keep map[string]bool) error {
-	if util.IsLinux() || g.registration != nil {
+	if g.registration != nil {
 		return fmt.Errorf("independent hotkeys unavailable")
 	}
 	retained := make([]*Hotkey, 0, len(g.hotkeys))

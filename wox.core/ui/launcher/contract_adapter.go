@@ -210,14 +210,6 @@ func (a *App) OpenOnboarding(_ context.Context) error {
 	return a.openOnboarding()
 }
 
-// OpenMacOSPermissionFlow presents the native drag-to-authorize panel after a user action.
-func (a *App) OpenMacOSPermissionFlow(_ context.Context, permissionType string) error {
-	if !a.isPrimary && a.primary != nil {
-		return a.primary.OpenMacOSPermissionFlow(context.Background(), permissionType)
-	}
-	return a.openMacOSPermissionFlow(permissionType)
-}
-
 // ShowToolbarMessage displays a plugin-owned persistent toolbar snapshot.
 func (a *App) ShowToolbarMessage(_ context.Context, message plugin.ToolbarMsgUI) error {
 	converted := fromCoreToolbarMessage(message)

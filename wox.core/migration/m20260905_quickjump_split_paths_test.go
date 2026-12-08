@@ -33,21 +33,14 @@ func TestQuickJumpSplitPathsMovesCurrentPlatformAndKeepsOtherOS(t *testing.T) {
 	platformKey := setting.PlatformSettingKey(quickJumpPathsSettingKey, util.GetCurrentPlatform())
 	platform := mustLoadQuickJumpSetting(t, db, platformKey)
 	global := loadQuickJumpSetting(t, db, quickJumpPathsSettingKey)
-	if util.IsWindows() {
-		assertQuickJumpPaths(t, platform, filepath.Clean(winPath))
-		assertQuickJumpPaths(t, global, macPath)
-		return
-	}
-	assertQuickJumpPaths(t, platform, filepath.Clean(macPath))
-	assertQuickJumpPaths(t, global, winPath)
+	assertQuickJumpPaths(t, platform, filepath.Clean(winPath))
+	assertQuickJumpPaths(t, global, macPath)
+	return
 }
 
 func TestQuickJumpSplitPathsKeepsForeignGlobalWhenCurrentPlatformEmpty(t *testing.T) {
 	db := openQuickJumpMigrationDB(t)
 	foreign := `/Users/qianlifeng/Projects`
-	if !util.IsWindows() {
-		foreign = `C:\Users\qianlifeng\Projects`
-	}
 	payload, err := marshalQuickJumpPaths([]string{foreign})
 	if err != nil {
 		t.Fatal(err)
@@ -72,9 +65,7 @@ func TestQuickJumpSplitPathsKeepsForeignGlobalWhenCurrentPlatformEmpty(t *testin
 func TestQuickJumpSplitPathsDeletesGlobalWhenOnlyCurrentPlatformRemains(t *testing.T) {
 	db := openQuickJumpMigrationDB(t)
 	current := `/Users/qianlifeng/Projects`
-	if util.IsWindows() {
-		current = `C:\Users\qianlifeng\Projects`
-	}
+	current = `C:\Users\qianlifeng\Projects`
 	payload, err := marshalQuickJumpPaths([]string{current})
 	if err != nil {
 		t.Fatal(err)
@@ -101,9 +92,6 @@ func TestQuickJumpSplitPathsDeletesGlobalWhenOnlyCurrentPlatformRemains(t *testi
 func TestQuickJumpSplitPathsRewritesMixedPlatformKey(t *testing.T) {
 	db := openQuickJumpMigrationDB(t)
 	foreign := `/Users/qianlifeng/Projects`
-	if !util.IsWindows() {
-		foreign = `C:\Users\qianlifeng\Projects`
-	}
 	payload, err := marshalQuickJumpPaths([]string{foreign})
 	if err != nil {
 		t.Fatal(err)

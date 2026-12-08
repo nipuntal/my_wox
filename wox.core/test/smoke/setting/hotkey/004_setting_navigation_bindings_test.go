@@ -4,7 +4,6 @@ package hotkey
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -37,9 +36,6 @@ func Test004SettingNavigationBindings(t *testing.T) {
 		smoke.SetLauncherQueryAndWaitComplete(t, ctx, client, navigationQuery)
 		selectFirstNavigationResult(t, ctx, client)
 		modifier := woxui.KeyModifierAlt
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierControl
-		}
 		pressNavigation(t, ctx, client, "n", modifier, secondResult)
 		pressNavigation(t, ctx, client, "p", modifier, firstResult)
 
@@ -94,9 +90,6 @@ func Test004SettingNavigationBindings(t *testing.T) {
 		selectFirstNavigationResult(t, ctx, client)
 
 		holdKey, holdModifier := woxui.KeyAlt, woxui.KeyModifierAlt
-		if runtime.GOOS == "darwin" {
-			holdKey, holdModifier = woxui.KeyMeta, woxui.KeyModifierMeta
-		}
 		t.Cleanup(func() {
 			releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -107,18 +100,13 @@ func Test004SettingNavigationBindings(t *testing.T) {
 			t.Fatalf("hold quick-select modifier: %v", err)
 		}
 		interruptKey, interruptModifier := woxui.Key("j"), modifier
-		if runtime.GOOS == "darwin" {
-			interruptKey, interruptModifier = woxui.KeyArrowDown, holdModifier
-		}
 		if err := client.PressKey(ctx, interruptKey, interruptModifier); err != nil {
 			t.Fatalf("interrupt quick-select hold: %v", err)
 		}
 		if time.Since(started) >= 300*time.Millisecond {
 			t.Fatal("interruption arrived too late to test the pending hold")
 		}
-		if runtime.GOOS != "darwin" {
-			waitNavigationResult(t, ctx, client, secondResult)
-		}
+		waitNavigationResult(t, ctx, client, secondResult)
 		assertNoQuickNumbers(t, ctx, client, 700*time.Millisecond)
 		if err := client.SendKey(ctx, holdKey, holdModifier, false); err != nil {
 			t.Fatalf("release interrupted hold: %v", err)

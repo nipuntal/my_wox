@@ -58,7 +58,6 @@ type settingsData struct {
 	ResultBindings                     []setting.ResultBinding
 	QueryAliases                       []queryAliasSetting
 	TrayQueries                        json.RawMessage
-	IsLinuxWaylandSession              bool
 	SelectionQuerySupported            bool
 	TrayQuerySupported                 bool
 	UseSoftwareRendering               bool
@@ -668,7 +667,6 @@ func settingsDataFromContract(loaded contract.GeneralSettings) (settingsData, er
 		ResultBindings:                     setting.CloneResultBindings(loaded.ResultBindings),
 		QueryAliases:                       queryAliases,
 		TrayQueries:                        trayQueries,
-		IsLinuxWaylandSession:              loaded.IsLinuxWaylandSession,
 		SelectionQuerySupported:            loaded.SelectionQuerySupported,
 		TrayQuerySupported:                 loaded.TrayQuerySupported,
 		UseSoftwareRendering:               loaded.UseSoftwareRendering,
@@ -1601,9 +1599,6 @@ func settingItems(tab string, data settingsData) []settingItem {
 		}
 	case "hotkey":
 		modifier := "Alt"
-		if util.IsMacOS() {
-			modifier = "Ctrl"
-		}
 		items := []settingItem{{key: "NavigationBindings", value: string(data.NavigationBindings), choices: []settingChoice{
 			{string(setting.NavigationBindingModeOff), "Disabled"},
 			{string(setting.NavigationBindingModeEmacs), "Emacs"},
@@ -1613,9 +1608,7 @@ func settingItems(tab string, data settingsData) []settingItem {
 			string(setting.NavigationBindingModeVim):   fmt.Sprintf("%s + H/J/K/L", modifier),
 		}}}
 		// Native fullscreen on macOS also covers everyday work, so this restriction is unsupported.
-		if !util.IsMacOS() {
-			items = append(items, settingItem{key: "IgnoreHotkeysOnFullscreen", value: boolValue(data.IgnoreHotkeysOnFullscreen), choices: boolChoices, disabled: !data.FullscreenDetectionSupported})
-		}
+		items = append(items, settingItem{key: "IgnoreHotkeysOnFullscreen", value: boolValue(data.IgnoreHotkeysOnFullscreen), choices: boolChoices, disabled: !data.FullscreenDetectionSupported})
 		return items
 	case "runtime":
 		return []settingItem{

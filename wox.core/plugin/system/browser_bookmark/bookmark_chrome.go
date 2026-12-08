@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"wox/plugin/system"
@@ -55,34 +54,13 @@ func init() {
 }
 
 func (c *bookmarkScan) loadChromeBookmark(ctx context.Context, profile string) []Bookmark {
-	switch {
-	case util.IsMacOS():
-		return c.loadChromeBookmarkInMacos(ctx, profile)
-	case util.IsWindows():
-		return c.loadChromeBookmarkInWindows(ctx, profile)
-	case util.IsLinux():
-		return c.loadChromeBookmarkInLinux(ctx, profile)
-	default:
-		return []Bookmark{}
-	}
-}
-
-func (c *bookmarkScan) loadChromeBookmarkInMacos(ctx context.Context, profile string) []Bookmark {
-	return c.loadChromiumBookmarkFiles(ctx, fmt.Sprintf("~/Library/Application Support/Google/Chrome/%s", profile), "/")
+	return c.loadChromeBookmarkInWindows(ctx, profile)
 }
 
 func (c *bookmarkScan) loadChromeBookmarkInWindows(ctx context.Context, profile string) []Bookmark {
 	// Use a different approach to avoid fmt.Sprintf converting %% to %
 	profileDir := "%%LOCALAPPDATA%%\\Google\\Chrome\\User Data\\" + profile
 	return c.loadChromiumBookmarkFiles(ctx, profileDir, "\\")
-}
-
-func (c *bookmarkScan) loadChromeBookmarkInLinux(ctx context.Context, profile string) []Bookmark {
-	var bookmarks []Bookmark
-	for _, root := range getLinuxBookmarkRootDirs(browser.BrowserIDChrome) {
-		bookmarks = append(bookmarks, c.loadChromiumBookmarkFiles(ctx, filepath.Join(root, profile), "/")...)
-	}
-	return bookmarks
 }
 
 // loadChromiumBookmarkFiles reads plaintext Chromium bookmark JSON files from a profile directory.

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -25,12 +24,10 @@ func TestMapGlobalHotkey(t *testing.T) {
 	if _, detailKey, _, ok = mapHotkey(unknown); ok || detailKey != "raycast_unknown_modifier" {
 		t.Fatalf("unknown modifier ok=%v key=%s", ok, detailKey)
 	}
-	if runtime.GOOS == "windows" {
-		extended := json.RawMessage(`{"kind":{"type":"SingleStep","shortcut":{"modifiers":[{"modifier":"Ctrl"},{"modifier":"Shift"}],"key":{"type":"LayoutIndependent","code":57416}}},"locality":"Global"}`)
-		value, detailKey, _, ok = mapHotkey(extended)
-		if !ok || value != "ctrl+shift+up" || detailKey != "" {
-			t.Fatalf("extended = %s %s %v", value, detailKey, ok)
-		}
+	extended := json.RawMessage(`{"kind":{"type":"SingleStep","shortcut":{"modifiers":[{"modifier":"Ctrl"},{"modifier":"Shift"}],"key":{"type":"LayoutIndependent","code":57416}}},"locality":"Global"}`)
+	value, detailKey, _, ok = mapHotkey(extended)
+	if !ok || value != "ctrl+shift+up" || detailKey != "" {
+		t.Fatalf("extended = %s %s %v", value, detailKey, ok)
 	}
 }
 
@@ -52,10 +49,7 @@ func TestMainHotkeyStaysListedWhenTheCurrentShortcutMatches(t *testing.T) {
 }
 
 func spaceKeyCode() string {
-	if runtime.GOOS == "windows" {
-		return "57"
-	}
-	return "49"
+	return "57"
 }
 
 func TestMapApplicationAlias(t *testing.T) {
@@ -444,7 +438,7 @@ func TestMapExportedCommandIDs(t *testing.T) {
 	if link.alias != "www" || link.trigger != "wox" || link.pluginID != common.WebSearchPluginID {
 		t.Fatalf("link = %+v", link)
 	}
-	if runtime.GOOS == "windows" && link.hotkey != "ctrl+shift+o" {
+	if link.hotkey != "ctrl+shift+o" {
 		t.Fatalf("link hotkey = %s", link.hotkey)
 	}
 	pause := byTitle["Play / Pause"]
@@ -456,7 +450,7 @@ func TestMapExportedCommandIDs(t *testing.T) {
 		t.Fatalf("control panel = %+v", magnifierRow)
 	}
 	want := 4
-	if runtime.GOOS == "windows" {
+	{
 		want = 5
 		volume := byTitle["Turn Volume Up"]
 		if volume.command != "volume-up" || volume.hotkey != "ctrl+shift+up" {

@@ -3,7 +3,6 @@ package websearch
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"wox/setting/definition"
@@ -98,19 +97,8 @@ func getInstalledWebSearchBrowsers() []webSearchBrowserOption {
 }
 
 func isWebSearchBrowserInstalled(browser string) bool {
-	switch {
-	case util.IsWindows():
-		_, ok := resolveWindowsBrowserExecutable(browser)
-		return ok
-	case util.IsMacOS():
-		_, ok := resolveMacBrowserApp(browser)
-		return ok
-	case util.IsLinux():
-		_, ok := resolveLinuxBrowserCommand(browser)
-		return ok
-	default:
-		return false
-	}
+	_, ok := resolveWindowsBrowserExecutable(browser)
+	return ok
 }
 
 func openURLInWebSearchBrowser(url string, browser string) error {
@@ -119,40 +107,15 @@ func openURLInWebSearchBrowser(url string, browser string) error {
 		return shell.Open(url)
 	}
 
-	switch {
-	case util.IsWindows():
-		executable, ok := resolveWindowsBrowserExecutable(browser)
-		if !ok {
-			return shell.Open(url)
-		}
-		_, err := shell.Run(executable, url)
-		if err != nil {
-			return openURLInSystemBrowserWithFallback(url, err)
-		}
-		return nil
-	case util.IsMacOS():
-		appPath, ok := resolveMacBrowserApp(browser)
-		if !ok {
-			return shell.Open(url)
-		}
-		_, err := shell.Run("open", "-a", appPath, url)
-		if err != nil {
-			return openURLInSystemBrowserWithFallback(url, err)
-		}
-		return nil
-	case util.IsLinux():
-		command, ok := resolveLinuxBrowserCommand(browser)
-		if !ok {
-			return shell.Open(url)
-		}
-		_, err := shell.Run(command, url)
-		if err != nil {
-			return openURLInSystemBrowserWithFallback(url, err)
-		}
-		return nil
-	default:
+	executable, ok := resolveWindowsBrowserExecutable(browser)
+	if !ok {
 		return shell.Open(url)
 	}
+	_, err := shell.Run(executable, url)
+	if err != nil {
+		return openURLInSystemBrowserWithFallback(url, err)
+	}
+	return nil
 }
 
 func openURLInSystemBrowserWithFallback(url string, openErr error) error {
@@ -221,81 +184,6 @@ func getWindowsProgramFilesDirs() []string {
 		os.Getenv("ProgramFiles"),
 		os.Getenv("ProgramFiles(x86)"),
 	})
-}
-
-func resolveMacBrowserApp(browser string) (string, bool) {
-	for _, candidate := range getMacBrowserAppCandidates(normalizeWebSearchBrowser(browser)) {
-		if util.IsDirExists(candidate) {
-			return candidate, true
-		}
-	}
-	return "", false
-}
-
-func getMacBrowserAppCandidates(browser string) []string {
-	homeDir, _ := os.UserHomeDir()
-
-	addAppCandidates := func(appName string) []string {
-		candidates := []string{
-			filepath.Join("/Applications", appName),
-		}
-		if homeDir != "" {
-			candidates = append(candidates, filepath.Join(homeDir, "Applications", appName))
-		}
-		return candidates
-	}
-
-	switch browser {
-	case webSearchBrowserSafari:
-		candidates := []string{"/System/Applications/Safari.app"}
-		return append(candidates, addAppCandidates("Safari.app")...)
-	case webSearchBrowserChrome:
-		return addAppCandidates("Google Chrome.app")
-	case webSearchBrowserEdge:
-		return addAppCandidates("Microsoft Edge.app")
-	case webSearchBrowserFirefox:
-		return addAppCandidates("Firefox.app")
-	case webSearchBrowserBrave:
-		return addAppCandidates("Brave Browser.app")
-	case webSearchBrowserOpera:
-		return addAppCandidates("Opera.app")
-	case webSearchBrowserVivaldi:
-		return addAppCandidates("Vivaldi.app")
-	case webSearchBrowserChromium:
-		return addAppCandidates("Chromium.app")
-	default:
-		return nil
-	}
-}
-
-func resolveLinuxBrowserCommand(browser string) (string, bool) {
-	for _, command := range getLinuxBrowserCandidateCommands(normalizeWebSearchBrowser(browser)) {
-		if executable, err := exec.LookPath(command); err == nil {
-			return executable, true
-		}
-	}
-	return "", false
-}
-
-func getLinuxBrowserCandidateCommands(browser string) []string {
-	switch browser {
-	case webSearchBrowserChrome:
-		return []string{"google-chrome", "google-chrome-stable"}
-	case webSearchBrowserEdge:
-		return []string{"microsoft-edge", "microsoft-edge-stable"}
-	case webSearchBrowserFirefox:
-		return []string{"firefox"}
-	case webSearchBrowserBrave:
-		return []string{"brave-browser"}
-	case webSearchBrowserOpera:
-		return []string{"opera"}
-	case webSearchBrowserVivaldi:
-		return []string{"vivaldi-stable", "vivaldi"}
-	case webSearchBrowserChromium:
-		return []string{"chromium", "chromium-browser"}
-	default:
-		return nil
-	}
 }
 
 func uniqueNonEmptyPaths(values []string) []string {

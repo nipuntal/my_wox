@@ -1,7 +1,6 @@
 package launcher
 
 import (
-	"runtime"
 	"testing"
 	"wox/common"
 
@@ -25,9 +24,6 @@ func TestWindowShortcutPrecedesFocusedControls(t *testing.T) {
 		host.Frame(&woxui.DisplayList{}, woxui.FrameInfo{Size: woxui.Size{Width: 200, Height: 100}, Scale: 1})
 		app := bindTestApp(&App{})
 		primary := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			primary = woxui.KeyModifierMeta
-		}
 		event := woxui.KeyEvent{Key: "w", Modifiers: primary, Down: true}
 		fallback := func(woxui.KeyEvent) bool { fallbackCalls++; return true }
 		closeRequested := func() { closeCalls++ }
@@ -44,9 +40,6 @@ func TestWindowShortcutPrecedesFocusedControls(t *testing.T) {
 // TestWindowShortcutLeavesCompositionAndUnrelatedKeysToTheOwner protects recording and text input boundaries.
 func TestWindowShortcutLeavesCompositionAndUnrelatedKeysToTheOwner(t *testing.T) {
 	primary := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		primary = woxui.KeyModifierMeta
-	}
 	for _, event := range []woxui.KeyEvent{
 		{Key: "w", Modifiers: primary},
 		{Key: "w", Modifiers: primary, Down: true, Composing: true},
@@ -74,9 +67,6 @@ func TestWindowCloseShortcutClosesWebViewBeforeLauncher(t *testing.T) {
 		webView: webViewPreviewController{webViewPreviewData: `{"url":"https://example.com","cacheDisabled":false}`},
 	})
 	primary := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		primary = woxui.KeyModifierMeta
-	}
 	fallbackCalled := false
 	handled := app.dispatchWindowKey(woxui.KeyEvent{Key: "w", Modifiers: primary, Down: true}, nil, "", app.requestLauncherShortcutClose, func(woxui.KeyEvent) bool {
 		fallbackCalled = true

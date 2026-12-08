@@ -110,7 +110,7 @@ func (a *App) retryShowDisplays() {
 }
 
 func (a *App) buildShowDisplayRow(snapshot settingsSnapshot, width float32) woxwidget.Widget {
-	label := showDisplayButtonLabel(snapshot.general.Data.ShowDisplay, snapshot.general.ShowDisplays, snapshot.general.ShowDisplaysLoaded, !util.IsLinux(), a.language.translate)
+	label := showDisplayButtonLabel(snapshot.general.Data.ShowDisplay, snapshot.general.ShowDisplays, snapshot.general.ShowDisplaysLoaded, true, a.language.translate)
 	row := launcherview.SettingRow(launcherview.SettingRowProps{
 		ID: "ShowDisplay", Title: a.language.translate("i18n:ui_show_position_screen"), Description: a.language.translate("i18n:ui_show_position_screen_tips"),
 		Value: label, Width: width, Kind: "button", Theme: snapshot.palette, OnTap: a.openShowDisplayPicker,
@@ -126,7 +126,7 @@ func (a *App) buildShowDisplayPickerOverlay(snapshot settingsSnapshot, width, he
 		return nil
 	}
 	saved := snapshot.general.Data.ShowDisplay
-	trustID := !util.IsLinux()
+	trustID := true
 	selected := -1
 	if saved.Chosen() && len(picker.Displays) > 0 {
 		display, match := screen.ResolveShowDisplay(picker.Displays, savedShowDisplay(saved), trustID)
@@ -135,7 +135,7 @@ func (a *App) buildShowDisplayPickerOverlay(snapshot settingsSnapshot, width, he
 		}
 	}
 	tiles := make([]launcherview.DisplayArrangementTile, 0, len(picker.Displays))
-	physical := !util.IsLinux()
+	physical := true
 	for index, display := range picker.Displays {
 		// Linux GDK geometry uses one logical desktop; scaling each origin separately
 		// makes mixed-DPI tiles overlap. Other platforms use physical desktop bounds.

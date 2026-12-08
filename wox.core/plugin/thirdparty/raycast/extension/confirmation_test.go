@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -109,7 +108,7 @@ func TestConfirmAlertResultActions(t *testing.T) {
 // TestLocalKillProcessConfirmation runs the real extension only against a uniquely named owned process.
 func TestLocalKillProcessConfirmation(t *testing.T) {
 	source := os.Getenv("WOX_RAYCAST_VERIFY_KILL_PROCESS")
-	if source == "" || runtime.GOOS != "windows" {
+	if source == "" {
 		t.Skip("requires Windows and WOX_RAYCAST_VERIFY_KILL_PROCESS")
 	}
 	const dataEnv = "WOX_RAYCAST_CONFIRM_TEST_DATA"

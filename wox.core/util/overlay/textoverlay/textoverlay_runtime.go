@@ -702,20 +702,17 @@ func (instance *runtimeTextOverlay) buildTitleBar(width float32, active bool, ch
 	}
 	closeWidth := float32(46)
 	actionWidth := float32(0)
-	if instance.options.Closable && runtime.GOOS != "darwin" {
+	if instance.options.Closable {
 		actionWidth += closeWidth
 	}
 	if instance.options.ShowCopyButton {
 		actionWidth += runtimeTextTitleButtonSize
 	}
-	if instance.options.Closable && runtime.GOOS != "darwin" && instance.options.ShowCopyButton {
+	if instance.options.Closable && instance.options.ShowCopyButton {
 		actionWidth += 2
 	}
 	actionsLeft := width - actionWidth
 	leading := float32(12)
-	if runtime.GOOS == "darwin" && instance.options.Closable {
-		leading = 44
-	}
 	reservedWidth := max(float32(0), actionsLeft-leading-8)
 	titleLeft, titleSlot, titleAlign := textOverlayTitleSlot(runtime.GOOS, width, leading, reservedWidth)
 	var titleRow []woxwidget.Widget
@@ -750,9 +747,7 @@ func (instance *runtimeTextOverlay) buildTitleBar(width float32, active bool, ch
 			ID: "text-overlay-close", Width: width, Platform: runtime.GOOS, Theme: woxcomponent.ControlTheme{Background: background, ChromeText: foreground}, Active: active,
 			OnClose: func() { overlay.RequestClose(instance.id) },
 		})})
-		if runtime.GOOS != "darwin" {
-			right = width - closeWidth - 2
-		}
+		right = width - closeWidth - 2
 	}
 	if instance.options.ShowCopyButton {
 		label := instance.options.CopyButtonTooltip

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"wox/network"
@@ -19,9 +18,7 @@ func TestBashCallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	command := `cat "` + path + `" && echo second-command-ok`
-	if runtime.GOOS == "windows" {
-		command = `type "` + path + `" && echo second-command-ok`
-	}
+	command = `type "` + path + `" && echo second-command-ok`
 	for _, timeout := range []float64{0, 5} {
 		result, err := bashCallback(context.Background(), map[string]any{"command": command, "timeout": timeout})
 		if err != nil || !strings.Contains(result.Text, "quoted-path-ok") || !strings.Contains(result.Text, "second-command-ok") {

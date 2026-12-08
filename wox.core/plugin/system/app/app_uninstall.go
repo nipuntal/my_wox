@@ -9,7 +9,6 @@ import (
 	"wox/common"
 	"wox/common/icons"
 	"wox/plugin"
-	"wox/util"
 	"wox/util/diagnostic"
 )
 
@@ -262,13 +261,7 @@ func findWindowsUninstallEntry(info appInfo, targetPaths []string, entries []win
 
 // shouldOfferUninstall reports whether this platform can remove the indexed app.
 func shouldOfferUninstall(info appInfo) bool {
-	if util.IsWindows() {
-		return shouldOfferWindowsUninstall(info)
-	}
-	if util.IsMacOS() {
-		return shouldOfferMacUninstall(info)
-	}
-	return false
+	return shouldOfferWindowsUninstall(info)
 }
 
 // shouldOfferMacUninstall allows user-installed bundles. System locations are
@@ -352,9 +345,6 @@ func (a *ApplicationPlugin) executeUninstall(ctx context.Context, info appInfo, 
 	}
 
 	successKey := "plugin_app_uninstall_started"
-	if util.IsMacOS() {
-		successKey = "plugin_app_uninstall_trashed"
-	}
 	a.api.ShowToastMsg(ctx, plugin.ShowToastMsgOption{Message: a.api.GetTranslation(ctx, successKey)})
 }
 

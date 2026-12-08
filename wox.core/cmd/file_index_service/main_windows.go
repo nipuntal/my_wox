@@ -1,5 +1,3 @@
-//go:build windows
-
 package main
 
 import (
@@ -15,10 +13,11 @@ import (
 	"time"
 	"wox/util/diagnostic"
 
+	"wox/util/filesearchservice"
+
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
-	"wox/util/filesearchservice"
 )
 
 func main() {

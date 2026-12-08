@@ -63,8 +63,7 @@ func TestTrayQueryRowIndexFromParam(t *testing.T) {
 func TestOpenTrayQueryEditorOpensSelectedRow(t *testing.T) {
 	deps := CommonDeps{}
 	form := newGeneralQuerySettingsForm(settingsData{
-		TrayQueries:           json.RawMessage(`[{"Icon":{"ImageType":"emoji","ImageData":"📋"},"Query":"clipboard"},{"Icon":{"ImageType":"emoji","ImageData":"🎵"},"Query":"music"}]`),
-		IsLinuxWaylandSession: false,
+		TrayQueries: json.RawMessage(`[{"Icon":{"ImageType":"emoji","ImageData":"📋"},"Query":"clipboard"},{"Icon":{"ImageType":"emoji","ImageData":"🎵"},"Query":"music"}]`),
 	})
 	general := newGeneralSettingsController(deps, newSharedEditState())
 	general.SetForm(&form)
@@ -126,8 +125,7 @@ func trayQueryDefinitionIndex(form *formFieldsState) int {
 func TestOpenTrayQueryEditorIgnoresInvalidRow(t *testing.T) {
 	deps := CommonDeps{}
 	form := newGeneralQuerySettingsForm(settingsData{
-		TrayQueries:           json.RawMessage(`[{"Query":"clipboard"}]`),
-		IsLinuxWaylandSession: false,
+		TrayQueries: json.RawMessage(`[{"Query":"clipboard"}]`),
 	})
 	general := newGeneralSettingsController(deps, newSharedEditState())
 	general.SetForm(&form)
@@ -176,7 +174,7 @@ func TestFullscreenHotkeySetting(t *testing.T) {
 				}
 			}
 			if found == util.IsMacOS() {
-				t.Fatalf("fullscreen setting visibility = %t, macOS = %t", found, util.IsMacOS())
+				t.Fatalf("fullscreen setting visibility = %t, macOS = %t", found, false)
 			}
 		}
 	}
@@ -209,38 +207,5 @@ func TestLauncherHotkeyUsesRecordedAliases(t *testing.T) {
 	}
 	if !hotkeyMatches("ctrl+left", woxui.KeyEvent{Key: woxui.KeyArrowLeft, Modifiers: woxui.KeyModifierControl, Down: true}) {
 		t.Fatal("recorded direction key did not match")
-	}
-}
-
-func TestWaylandSelectionHotkeyRequiresSupportedBackend(t *testing.T) {
-	for _, supported := range []bool{false, true} {
-		form := newHotkeySettingsForm(settingsData{IsLinuxWaylandSession: true, SelectionQuerySupported: supported})
-		found := false
-		for _, definition := range form.definitions {
-			if definition.Value.Key == "SelectionHotkey" {
-				found = true
-				if definition.Value.Tooltip != "i18n:ui_selection_hotkey_wayland_tips" {
-					t.Fatal("Wayland selection limitations are not explained")
-				}
-			}
-		}
-		if found != supported {
-			t.Fatalf("supported=%t selection field=%t", supported, found)
-		}
-	}
-}
-
-func TestTrayQuerySettingsWaylandCapability(t *testing.T) {
-	for _, supported := range []bool{false, true} {
-		form := newGeneralQuerySettingsForm(settingsData{IsLinuxWaylandSession: true, TrayQuerySupported: supported})
-		found := false
-		for _, definition := range form.definitions {
-			if definition.Value.Key == "TrayQueries" {
-				found = true
-			}
-		}
-		if found != supported {
-			t.Fatalf("supported=%v, tray query settings visible=%v", supported, found)
-		}
 	}
 }

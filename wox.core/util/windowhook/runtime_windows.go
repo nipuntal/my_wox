@@ -1,5 +1,3 @@
-//go:build windows
-
 package windowhook
 
 import (

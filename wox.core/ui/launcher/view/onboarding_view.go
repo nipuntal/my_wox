@@ -20,14 +20,6 @@ type OnboardingStep struct {
 	Accent woxui.Color
 }
 
-// OnboardingPermission describes one passive permission check and action.
-type OnboardingPermission struct {
-	ID          string
-	Title       string
-	Description string
-	Ready       bool
-}
-
 // OnboardingPlugin describes one recommended Store plugin and its install state.
 type OnboardingPlugin struct {
 	ID          string
@@ -137,8 +129,6 @@ type OnboardingProps struct {
 	ThemePreviewTexts       []string
 	ThemePreviewSubs        []string
 	ThemePreviewOpen        string
-	Permissions             []OnboardingPermission
-	PermissionLoading       bool
 	ChoiceKind              string
 	ChoiceValue             string
 	ChoiceAnchor            woxui.Rect
@@ -166,7 +156,6 @@ type OnboardingProps struct {
 	OnSkip                func()
 	OnOpenChoice          func(string)
 	OnSelectChoice        func(string)
-	OnPermission          func(string)
 }
 
 // OnboardingView builds the first-run setup surface.
@@ -277,8 +266,6 @@ func onboardingFeatureVisual(props OnboardingProps, step OnboardingStep, width, 
 	contentWidth := min(float32(640), width)
 	var content woxwidget.Widget
 	switch step.ID {
-	case "permissions":
-		content = onboardingPermissions(props, contentWidth, 172)
 	case "mainHotkey", "selectionHotkey":
 		content = onboardingMainHotkeyVisual(props, contentWidth, step.Accent)
 	case "glance":
@@ -844,58 +831,6 @@ func onboardingFinishVisual(props OnboardingProps, width float32, accent woxui.C
 	}}
 }
 
-func onboardingPermissions(props OnboardingProps, width, height float32) woxwidget.Widget {
-	rows := make([]woxwidget.Widget, 0, len(props.Permissions))
-	rowHeight := height / max(float32(1), float32(len(props.Permissions)))
-	for _, permission := range props.Permissions {
-		status := props.Labels["permission.authorize"]
-		var action woxwidget.Widget
-		if permission.Ready {
-			status = "✓"
-			action = woxwidget.Container{
-				Width: 32, Height: 32, Radius: 16, Color: settingsColorAlpha(woxui.Color{R: 34, G: 197, B: 94, A: 255}, 36),
-				Child: woxwidget.Align{Width: 32, Height: 32, Horizontal: 0.5, Vertical: 0.5, Child: woxwidget.Text{Value: status, Style: woxui.TextStyle{Size: props.Theme.Scaled(18)}, Color: woxui.Color{R: 34, G: 197, B: 94, A: 255}}},
-			}
-		} else {
-			if props.PermissionLoading {
-				status = props.Labels["permission.checking"]
-			}
-			action = woxcomponent.WoxButton(woxcomponent.ButtonProps{
-				ID: "onboarding-permission-" + permission.ID, Label: status,
-				Variant: woxcomponent.ButtonSecondary, Disabled: props.PermissionLoading, Theme: props.Theme,
-				OnTap: func() {
-					if props.OnPermission != nil {
-						props.OnPermission(permission.ID)
-					}
-				},
-			})
-		}
-		iconColor := props.Theme.Text
-		if iconColor.A == 0 {
-			iconColor = woxui.Color{R: 255, G: 255, B: 255, A: 220}
-		}
-		rows = append(rows, woxwidget.Container{
-			Width: width, Height: rowHeight, Padding: woxwidget.Insets{Left: 18, Top: 12, Right: 18, Bottom: 12},
-			BorderColor: settingsColorAlpha(props.Theme.TextSecondary, 30), BorderWidth: 1,
-			Child: woxwidget.Flex{Axis: woxwidget.Horizontal, Gap: 14, CrossAxisAlignment: woxwidget.CrossAxisCenter, Children: []woxwidget.Widget{
-				woxwidget.Container{
-					Width: 38, Height: 38, Radius: 8, Color: settingsColorAlpha(props.Theme.Text, 18),
-					Child: woxwidget.Align{Width: 38, Height: 38, Horizontal: 0.5, Vertical: 0.5, Child: permissionIcon(permission.ID, 20, iconColor)},
-				},
-				woxwidget.Expanded{Child: woxwidget.Flex{Axis: woxwidget.Vertical, Gap: 4, Children: []woxwidget.Widget{
-					woxwidget.Text{Value: permission.Title, Style: woxui.TextStyle{Size: props.Theme.Scaled(16), Weight: woxui.FontWeightSemibold}, Color: props.Theme.Text},
-					woxwidget.TextBlock{Value: permission.Description, MaxLines: 2, Style: woxui.TextStyle{Size: props.Theme.Scaled(13)}, LineHeight: 18, Color: props.Theme.TextSecondary},
-				}}},
-				woxwidget.Align{Width: 110, Horizontal: 1, Vertical: 0.5, Child: action},
-			}},
-		})
-	}
-	return woxwidget.Container{
-		Width: width, Height: height, Radius: 8, Color: settingsColorAlpha(props.Theme.Text, 10),
-		Child: woxwidget.Flex{Axis: woxwidget.Vertical, Children: rows},
-	}
-}
-
 func onboardingGlance(props OnboardingProps, width, height float32) woxwidget.Widget {
 	switchControl := woxcomponent.WoxSwitch(woxcomponent.SwitchProps{
 		ID: "onboarding-glance-enable", Label: props.Labels["glance.enable"], Value: props.GlanceEnabled, Theme: props.Theme, OnChange: props.OnToggleGlance,
@@ -1367,11 +1302,4 @@ func permissionIcon(id string, size float32, color woxui.Color) woxwidget.Widget
 		return woxcomponent.AccessibilityGlyph(size, color)
 	}
 	return woxcomponent.DiskAccessGlyph(size, color)
-}
-
-func permissionGlyph(id string) string {
-	if id == "accessibility" {
-		return "A"
-	}
-	return "F"
 }

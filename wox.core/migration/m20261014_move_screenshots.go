@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"wox/util"
@@ -384,10 +383,7 @@ func screenshotDirectoriesOverlap(left, right string) bool {
 
 func normalizeScreenshotPath(path string) string {
 	path = filepath.Clean(path)
-	if runtime.GOOS == "windows" {
-		return strings.ToLower(path)
-	}
-	return path
+	return strings.ToLower(path)
 }
 
 func screenshotPathInside(parent, child string) bool {
@@ -403,9 +399,6 @@ func screenshotPathInside(parent, child string) bool {
 func isCrossDeviceRename(err error) bool {
 	if errors.Is(err, syscall.EXDEV) {
 		return true
-	}
-	if runtime.GOOS != "windows" {
-		return false
 	}
 	var errno syscall.Errno
 	return errors.As(err, &errno) && errno == 17

@@ -73,7 +73,7 @@ func bashCallback(ctx context.Context, args map[string]any) (common.ToolResult, 
 	shellPath := getShell()
 	cmd := shell.BuildCommandContext(ctx, shellPath, nil, "-c", command)
 	cmd.Dir = common.AIWorkingDirectory(ctx)
-	if runtime.GOOS == "windows" && strings.TrimSuffix(strings.ToLower(filepath.Base(shellPath)), ".exe") == "cmd" {
+	if strings.TrimSuffix(strings.ToLower(filepath.Base(shellPath)), ".exe") == "cmd" {
 		configureBashCMD(cmd, command)
 	}
 
@@ -135,10 +135,5 @@ func getShell() string {
 	if s := os.Getenv("SHELL"); s != "" {
 		return s
 	}
-	switch runtime.GOOS {
-	case "windows":
-		return "cmd"
-	default:
-		return "/bin/sh"
-	}
+	return "cmd"
 }

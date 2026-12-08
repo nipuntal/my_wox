@@ -1,7 +1,6 @@
 package launcher
 
 import (
-	"runtime"
 	"testing"
 
 	woxui "wox/ui/runtime"
@@ -73,9 +72,6 @@ func TestTerminalReverseSelection(t *testing.T) {
 func TestTerminalPreviewCopyShortcutConsumesSelection(t *testing.T) {
 	app := bindTestApp(&App{terminal: terminalController{terminalPreview: &terminalPreviewState{Text: "hello world", SelectionAnchor: 0, SelectionFocus: 5}}})
 	modifiers := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifiers = woxui.KeyModifierMeta
-	}
 	if !app.terminal.onTerminalPreviewKey(woxui.KeyEvent{Key: woxui.Key("c"), Modifiers: modifiers, Down: true}) {
 		t.Fatal("ctrl/cmd+c should copy a terminal highlight instead of the query")
 	}

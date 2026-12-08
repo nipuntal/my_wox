@@ -69,7 +69,6 @@ type View interface {
 	OpenSetting(ctx context.Context, windowContext common.SettingWindowContext) error
 	FocusSetting(ctx context.Context) error
 	OpenOnboarding(ctx context.Context) error
-	OpenMacOSPermissionFlow(ctx context.Context, permissionType string) error
 	ShowToolbarMessage(ctx context.Context, message plugin.ToolbarMsgUI) error
 	ClearToolbarMessage(ctx context.Context, toolbarMessageID string) error
 	ShowSystemToolbarMessage(ctx context.Context, message common.SystemToolbarMsg) error

@@ -1,5 +1,3 @@
-//go:build windows
-
 package filesearch
 
 // fallbackWatchBudget bounds ReadDirectoryChangesW handles on volumes without a

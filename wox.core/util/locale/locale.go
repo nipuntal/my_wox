@@ -1,8 +1,6 @@
 package locale
 
 import (
-	"os"
-	"runtime"
 	"strings"
 	"sync"
 
@@ -30,9 +28,6 @@ func GetLocale() (string, string) {
 
 // GetCurrencyRegion uses Linux monetary preferences or the existing OS locale lookup.
 func GetCurrencyRegion() string {
-	if runtime.GOOS == "linux" {
-		return currencyRegionFromLocales(os.Getenv("LC_ALL"), os.Getenv("LC_MONETARY"), os.Getenv("LANG"))
-	}
 	_, region := GetLocale()
 	return region
 }

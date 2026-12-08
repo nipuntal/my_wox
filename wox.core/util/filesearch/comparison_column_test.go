@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -27,9 +26,7 @@ func TestColumnComparison(t *testing.T) {
 	report.HeapBefore, report.ResidentBefore = filesearchbench.Memory()
 	started := time.Now()
 	root := "/wox-comparison"
-	if runtime.GOOS == "windows" {
-		root = `C:\wox-comparison`
-	}
+	root = `C:\wox-comparison`
 	builder := column.NewBuilder(root, 5)
 	for _, entry := range filesearchbench.Entries(report.Files)[1:] {
 		flags := byte(0)

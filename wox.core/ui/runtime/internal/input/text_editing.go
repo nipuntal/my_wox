@@ -1,7 +1,6 @@
 package input
 
 import (
-	"runtime"
 	"time"
 )
 
@@ -307,30 +306,10 @@ func (e *TextEditor) HandleKey(event KeyEvent) (handled bool, textChanged bool) 
 		case Key("y"):
 			return true, e.Redo()
 		case KeyBackspace:
-			// macOS Cmd+Backspace deletes to the start of the current hard line.
-			if runtime.GOOS == "darwin" {
-				return true, e.deleteToLineStart()
-			}
 		case KeyArrowLeft:
-			if runtime.GOOS == "darwin" {
-				e.moveToLineBoundary(true, extend)
-				return true, false
-			}
 		case KeyArrowRight:
-			if runtime.GOOS == "darwin" {
-				e.moveToLineBoundary(false, extend)
-				return true, false
-			}
 		case KeyArrowUp:
-			if runtime.GOOS == "darwin" {
-				e.moveCaretTo(0, extend)
-				return true, false
-			}
 		case KeyArrowDown:
-			if runtime.GOOS == "darwin" {
-				e.moveCaretTo(len([]rune(e.state.Text)), extend)
-				return true, false
-			}
 		}
 	}
 

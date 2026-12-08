@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -569,10 +568,7 @@ func mergeProcessEnv(overrides map[string]string) []string {
 }
 
 func envKey(key string) string {
-	if runtime.GOOS == "windows" {
-		return strings.ToUpper(key)
-	}
-	return key
+	return strings.ToUpper(key)
 }
 
 // materializeFlowClient writes the host-provided Python client into dir/flowlauncher.

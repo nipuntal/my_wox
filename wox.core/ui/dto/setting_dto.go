@@ -36,7 +36,6 @@ type WoxSettingDto struct {
 	HttpProxyEnabled       bool
 	HttpProxyUrl           string
 	ShowPosition           setting.PositionType
-	IsLinuxWaylandSession  bool
 	// IsEvdevReadAvailable reports whether evdev keyboard devices are readable
 	// (user is in the 'input' group). UI uses this to decide whether to
 	// show the Wayland double-modifier hotkey guidance prompt.

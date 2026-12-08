@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"wox/supervisor"
 	"wox/util"
@@ -152,18 +151,7 @@ func TestPrepareAtStartupNoOpWhenPrivateModeDisabled(t *testing.T) {
 
 func TestSupervisedChildStartupUnderRealSupervisor(t *testing.T) {
 	var root string
-	if runtime.GOOS == "windows" {
-		root = t.TempDir()
-	} else {
-		var err error
-		root, err = os.MkdirTemp("/tmp", "wox-privacy-sup-")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			_ = os.RemoveAll(root)
-		})
-	}
+	root = t.TempDir()
 
 	t.Setenv(util.TestWoxDataDirEnv, root)
 	t.Setenv(privacySupervisorTestDirEnv, root)

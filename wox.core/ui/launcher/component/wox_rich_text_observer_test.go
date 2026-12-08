@@ -1,7 +1,6 @@
 package component
 
 import (
-	"runtime"
 	"testing"
 
 	ui "wox/ui/runtime"
@@ -41,9 +40,6 @@ func TestRichTextObserversPreserveSelection(t *testing.T) {
 			t.Fatal("release retained press state")
 		}
 		modifier := ui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = ui.KeyModifierMeta
-		}
 		host.Key(ui.KeyEvent{Key: "c", Modifiers: modifier, Down: true})
 		if clipboard.text != "b 中文 xy" {
 			t.Fatalf("observer intercepted selection: %q", clipboard.text)

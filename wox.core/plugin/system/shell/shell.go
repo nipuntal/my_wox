@@ -299,14 +299,7 @@ func (s *ShellPlugin) GetMetadata() plugin.Metadata {
 }
 
 func getDefaultInterpreter() string {
-	if util.IsWindows() {
-		return "powershell"
-	} else if util.IsMacOS() {
-		return "bash"
-	} else if util.IsLinux() {
-		return "bash"
-	}
-	return "bash"
+	return "powershell"
 }
 
 // validateShellCommandAliases keeps command lookup deterministic because aliases are matched case-insensitively.
@@ -335,32 +328,13 @@ func getCommandInterpreterOptions() []definition.PluginSettingValueSelectOption 
 }
 
 func getInterpreterOptions() []definition.PluginSettingValueSelectOption {
-	if util.IsWindows() {
-		return []definition.PluginSettingValueSelectOption{
-			{Label: "PowerShell", Value: "powershell"},
-			{Label: "CMD", Value: "cmd"},
-			{Label: "Bash (WSL)", Value: "bash"},
-			{Label: "Python", Value: "python"},
-			{Label: "Node.js", Value: "node"},
-		}
-	} else if util.IsMacOS() {
-		return []definition.PluginSettingValueSelectOption{
-			{Label: "Bash", Value: "bash"},
-			{Label: "Zsh", Value: "zsh"},
-			{Label: "Sh", Value: "sh"},
-			{Label: "Python", Value: "python3"},
-			{Label: "Node.js", Value: "node"},
-		}
-	} else if util.IsLinux() {
-		return []definition.PluginSettingValueSelectOption{
-			{Label: "Bash", Value: "bash"},
-			{Label: "Sh", Value: "sh"},
-			{Label: "Zsh", Value: "zsh"},
-			{Label: "Python", Value: "python3"},
-			{Label: "Node.js", Value: "node"},
-		}
+	return []definition.PluginSettingValueSelectOption{
+		{Label: "PowerShell", Value: "powershell"},
+		{Label: "CMD", Value: "cmd"},
+		{Label: "Bash (WSL)", Value: "bash"},
+		{Label: "Python", Value: "python"},
+		{Label: "Node.js", Value: "node"},
 	}
-	return []definition.PluginSettingValueSelectOption{}
 }
 
 // requiredTextValidator returns the shared non-empty validator for shell command forms.

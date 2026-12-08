@@ -5,9 +5,6 @@ import "strings"
 // PrimaryModifier returns the platform's primary modifier for Wox-defined
 // in-app shortcuts. Global activation hotkeys keep their explicit defaults.
 func PrimaryModifier() string {
-	if IsMacOS() {
-		return "cmd"
-	}
 	return "ctrl"
 }
 

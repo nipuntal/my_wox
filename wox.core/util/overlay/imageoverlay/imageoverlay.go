@@ -259,7 +259,7 @@ func Show(ctx context.Context, opts Options) error {
 		return fmt.Errorf("failed to create runtime image overlay: %w", err)
 	}
 	var runtimeLogo *woxui.Image
-	if runtime.GOOS != "darwin" {
+	{
 		logo, err := icons.Get(icons.BrandWox).ToImageWithoutRemoteFetch()
 		if err != nil {
 			return fmt.Errorf("failed to decode Wox logo: %w", err)

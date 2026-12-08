@@ -7,7 +7,6 @@ import (
 	"wox/plugin"
 	"wox/plugin/thirdparty/flow/brand"
 	"wox/plugin/thirdparty/flow/manifest"
-	"wox/util"
 )
 
 func TestFlowLayerRegistration(t *testing.T) {
@@ -28,18 +27,14 @@ func TestFlowLayerRegistration(t *testing.T) {
 	mark := brand.Image()
 	scriptIcon, scriptOK := plugin.HostRuntimeIcon(context.Background(), string(manifest.RuntimeJSONRPC))
 	dotnetIcon, dotnetOK := plugin.HostRuntimeIcon(context.Background(), string(manifest.RuntimeDotNet))
-	if util.IsWindows() {
-		if !scriptOK || !dotnetOK || scriptIcon.ImageData != mark.ImageData || dotnetIcon.ImageData != mark.ImageData {
-			t.Fatalf("flow runtime icons script=%+v dotnet=%+v", scriptIcon, dotnetIcon)
+	if !scriptOK || !dotnetOK || scriptIcon.ImageData != mark.ImageData || dotnetIcon.ImageData != mark.ImageData {
+		t.Fatalf("flow runtime icons script=%+v dotnet=%+v", scriptIcon, dotnetIcon)
+	}
+	for _, runtime := range []plugin.Runtime{manifest.RuntimeJSONRPC, manifest.RuntimeDotNet} {
+		host := registeredHost(runtime)
+		if host == nil || plugin.RuntimeSettingsVisible(host) {
+			t.Fatalf("%s must stay off the runtime settings page", runtime)
 		}
-		for _, runtime := range []plugin.Runtime{manifest.RuntimeJSONRPC, manifest.RuntimeDotNet} {
-			host := registeredHost(runtime)
-			if host == nil || plugin.RuntimeSettingsVisible(host) {
-				t.Fatalf("%s must stay off the runtime settings page", runtime)
-			}
-		}
-	} else if scriptOK || dotnetOK {
-		t.Fatal("flow hosts must stay unregistered outside Windows")
 	}
 }
 

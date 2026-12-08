@@ -7,7 +7,6 @@ import (
 	"go/token"
 	"math"
 	"reflect"
-	"runtime"
 	"testing"
 	woxcomponent "wox/ui/launcher/component"
 	woxui "wox/ui/runtime"
@@ -23,9 +22,6 @@ func TestSettingsPaletteIgnoresLauncherTheme(t *testing.T) {
 	t.Cleanup(func() { woxui.SetDefaultAppearance(previousAppearance) })
 	want := settingsPalette()
 	wantAlpha := uint8(191)
-	if runtime.GOOS == "linux" {
-		wantAlpha = 255
-	}
 	if want.Background.A != wantAlpha || (want.Surface.A == 0 || want.Surface.A == 255) || !themeColorIsDark(want.Background) {
 		t.Fatal("Settings must own a dark window tint, opaque on Linux, with translucent popup tints")
 	}

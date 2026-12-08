@@ -1,7 +1,6 @@
 package launcher
 
 import (
-	"runtime"
 	"testing"
 
 	woxui "wox/ui/runtime"
@@ -18,9 +17,6 @@ func TestSettingsSearchPrimaryFSelectsExistingText(t *testing.T) {
 	app.settingsSearch.SetEditor(woxwidget.NewTextEditingController("existing"))
 
 	modifier := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		modifier = woxui.KeyModifierMeta
-	}
 	if !app.settingsSearch.onSettingsSearchKey(woxui.KeyEvent{Key: "f", Modifiers: modifier, Down: true}) {
 		t.Fatal("primary+F was not handled")
 	}

@@ -1,5 +1,3 @@
-//go:build windows
-
 #include "window_thread_input_windows.h"
 #include <windows.h>
 

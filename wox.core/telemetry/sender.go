@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"runtime"
 	"time"
 
 	"wox/network"
@@ -133,16 +132,7 @@ func sendPresence(ctx context.Context, state *TelemetryState, version string, os
 }
 
 func getOSFamily() string {
-	switch runtime.GOOS {
-	case "windows":
-		return "windows"
-	case "darwin":
-		return "darwin"
-	case "linux":
-		return "linux"
-	default:
-		return "unknown"
-	}
+	return "windows"
 }
 
 // StartPeriodicHeartbeat starts a background goroutine that sends telemetry

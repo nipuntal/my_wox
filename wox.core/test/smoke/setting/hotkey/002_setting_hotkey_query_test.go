@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,9 +32,6 @@ const (
 // Flow: save a query hotkey in Hotkey settings -> press it while the launcher is hidden -> switch the same hotkey to silent execution -> press it again.
 // Evidence: the first press shows the fixture query and result; the second press keeps the launcher hidden and writes the fixture execution log.
 func Test002SettingHotkeyQuery(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("native query hotkey recording and activation are covered on Windows")
-	}
 	smoke.Case(t, func(ctx context.Context, client *automationdriver.Client) {
 		t.Cleanup(func() { removeQueryHotkey(t, client) })
 		removeQueryHotkey(t, client)

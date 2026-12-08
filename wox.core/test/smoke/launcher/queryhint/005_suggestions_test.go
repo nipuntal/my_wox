@@ -4,7 +4,6 @@ package queryhint
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"testing"
 	"wox/test/automationdriver"
@@ -54,9 +53,6 @@ func Test005Suggestions(t *testing.T) {
 		pressTab()
 		waitInput(t, ctx, client, "wox-smoke query-hint created", 28, 28)
 		modifier := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierMeta
-		}
 		if err := client.PressKey(ctx, woxui.Key("z"), modifier); err != nil {
 			t.Fatal(err)
 		}

@@ -1,4 +1,4 @@
-//go:build wox_ui_smoke && windows
+//go:build wox_ui_smoke
 
 package smoke
 
@@ -94,8 +94,9 @@ import (
 	"time"
 	"unsafe"
 
-	"golang.org/x/sys/windows"
 	woxwindow "wox/util/window"
+
+	"golang.org/x/sys/windows"
 )
 
 // windowsVisibleWindowSearch carries one title match through EnumWindows.

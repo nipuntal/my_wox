@@ -23,9 +23,6 @@ func BuildOCRModelSetting(ctx context.Context, key string, label string, tooltip
 	}
 
 	systemDescription := "i18n:plugin_ocr_model_system_description"
-	if !ocr.IsSystemModelAvailable() {
-		systemDescription = "i18n:plugin_ocr_model_system_unavailable_description"
-	}
 	return definition.PluginSettingDefinitionItem{
 		Type: definition.PluginSettingDefinitionTypeOCRModel,
 		Value: &definition.PluginSettingValueOCRModel{
@@ -38,7 +35,7 @@ func BuildOCRModelSetting(ctx context.Context, key string, label string, tooltip
 					ID:          ocr.ModelSystem,
 					DisplayName: "i18n:plugin_ocr_model_system",
 					Description: systemDescription,
-					Available:   ocr.IsSystemModelAvailable(),
+					Available:   true,
 					Status:      string(ocr.ModelDownloadStateDownloaded),
 				},
 				{

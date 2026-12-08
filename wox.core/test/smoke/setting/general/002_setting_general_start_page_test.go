@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -41,9 +40,6 @@ func Test002SettingGeneralStartPageBlank(t *testing.T) {
 // Flow: seed an MRU item -> save a cb shortcut in Settings -> trigger it while hidden -> clear its query.
 // Evidence: the shortcut opens cb results, then the empty completed query displays the seeded MRU item.
 func Test002SettingGeneralStartPageMRUAfterQueryHotkey(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("native query hotkey recording and activation are covered on Windows")
-	}
 	smoke.Case(t, func(ctx context.Context, client *automationdriver.Client) {
 		smoke.ConfigureStartPage(t, ctx, client, 1)
 		mruLabel := seedConverterMRU(t, ctx, client)

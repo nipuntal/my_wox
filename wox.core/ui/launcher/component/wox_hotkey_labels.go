@@ -1,7 +1,6 @@
 package component
 
 import (
-	"runtime"
 	"strings"
 )
 
@@ -15,21 +14,11 @@ func FormatHotkeyLabels(hotkey string) []string {
 		part = strings.TrimSpace(part)
 		switch strings.ToLower(part) {
 		case "cmd", "command", "meta", "super", "win", "window":
-			if runtime.GOOS == "darwin" {
-				part = "Cmd"
-			} else if runtime.GOOS == "windows" {
-				part = "Win"
-			} else {
-				part = "Super"
-			}
+			part = "Win"
 		case "ctrl", "control":
 			part = "Ctrl"
 		case "alt", "option":
-			if runtime.GOOS == "darwin" {
-				part = "Option"
-			} else {
-				part = "Alt"
-			}
+			part = "Alt"
 		case "shift":
 			part = "Shift"
 		case "capslock", "caps_lock", "caps lock":
@@ -43,33 +32,13 @@ func FormatHotkeyLabels(hotkey string) []string {
 		case "right_shift":
 			part = "Right Shift"
 		case "left_alt":
-			if runtime.GOOS == "darwin" {
-				part = "Left Option"
-			} else {
-				part = "Left Alt"
-			}
+			part = "Left Alt"
 		case "right_alt":
-			if runtime.GOOS == "darwin" {
-				part = "Right Option"
-			} else {
-				part = "Right Alt"
-			}
+			part = "Right Alt"
 		case "left_cmd", "left_win":
-			if runtime.GOOS == "darwin" {
-				part = "Left Cmd"
-			} else if runtime.GOOS == "windows" {
-				part = "Left Win"
-			} else {
-				part = "Left Super"
-			}
+			part = "Left Win"
 		case "right_cmd", "right_win":
-			if runtime.GOOS == "darwin" {
-				part = "Right Cmd"
-			} else if runtime.GOOS == "windows" {
-				part = "Right Win"
-			} else {
-				part = "Right Super"
-			}
+			part = "Right Win"
 		case "enter", "return":
 			part = "Enter"
 		case "space":

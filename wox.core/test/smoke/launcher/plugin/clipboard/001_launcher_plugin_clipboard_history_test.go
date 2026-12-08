@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -73,32 +72,7 @@ func waitForClipboardResult(t *testing.T, ctx context.Context, client *automatio
 // writeExternalClipboard changes the OS clipboard outside Wox so its watcher treats the update as user-originated.
 func writeExternalClipboard(text string) error {
 	var command *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		command = exec.Command("clip.exe")
-	case "darwin":
-		command = exec.Command("pbcopy")
-	case "linux":
-		for _, candidate := range []struct {
-			name string
-			args []string
-		}{
-			{name: "wl-copy"},
-			{name: "xclip", args: []string{"-selection", "clipboard"}},
-			{name: "xsel", args: []string{"--clipboard", "--input"}},
-		} {
-			path, err := exec.LookPath(candidate.name)
-			if err == nil {
-				command = exec.Command(path, candidate.args...)
-				break
-			}
-		}
-		if command == nil {
-			return fmt.Errorf("no supported Linux clipboard command found")
-		}
-	default:
-		return fmt.Errorf("unsupported OS %q", runtime.GOOS)
-	}
+	command = exec.Command("clip.exe")
 	command.Stdin = strings.NewReader(text)
 	return command.Run()
 }

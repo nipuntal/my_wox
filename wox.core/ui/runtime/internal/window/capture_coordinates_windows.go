@@ -1,11 +1,10 @@
-//go:build windows
-
 package window
 
 import (
-	"github.com/lxn/win"
 	"syscall"
 	"unsafe"
+
+	"github.com/lxn/win"
 )
 
 var monitorFromRect = syscall.NewLazyDLL("user32.dll").NewProc("MonitorFromRect")

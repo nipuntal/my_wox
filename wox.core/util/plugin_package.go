@@ -3,7 +3,6 @@ package util
 import (
 	"net/url"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -103,18 +102,14 @@ func pathFromFileURL(raw string) (string, bool) {
 		return "", false
 	}
 
-	if runtime.GOOS == "windows" {
-		if parsed.Host != "" && !strings.EqualFold(parsed.Host, "localhost") {
-			filePath = `\\` + parsed.Host + filepath.FromSlash(filePath)
-			return filePath, true
-		}
-		if strings.HasPrefix(filePath, "/") && len(filePath) >= 3 && filePath[2] == ':' {
-			filePath = filePath[1:]
-		}
-		return filepath.FromSlash(filePath), true
+	if parsed.Host != "" && !strings.EqualFold(parsed.Host, "localhost") {
+		filePath = `\\` + parsed.Host + filepath.FromSlash(filePath)
+		return filePath, true
 	}
-
-	return filePath, true
+	if strings.HasPrefix(filePath, "/") && len(filePath) >= 3 && filePath[2] == ':' {
+		filePath = filePath[1:]
+	}
+	return filepath.FromSlash(filePath), true
 }
 
 func IsThemePackagePath(path string) bool {

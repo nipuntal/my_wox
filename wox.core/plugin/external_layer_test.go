@@ -4,8 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-
-	"wox/util"
 )
 
 type osLayer struct {
@@ -47,15 +45,10 @@ func TestRegisterThirdPartySkipsHostsOutsideSupportedOS(t *testing.T) {
 		t.Fatal("a compatibility host must stay off the runtime settings page")
 	}
 	limited := hostRuntimeRegistered("OSLIMITED")
-	if util.IsWindows() {
-		if !limited {
-			t.Fatal("windows-only layer must register its host on Windows")
-		}
-		return
+	if !limited {
+		t.Fatal("windows-only layer must register its host on Windows")
 	}
-	if limited {
-		t.Fatal("windows-only layer must not register its host on this system")
-	}
+	return
 }
 
 func hostRuntimeRegistered(runtime string) bool {

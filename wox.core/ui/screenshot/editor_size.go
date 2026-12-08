@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"image"
 	"math"
-	"runtime"
 	"strconv"
 	"strings"
 	"wox/util/diagnostic"
@@ -187,10 +186,6 @@ func (dialog *screenshotSizeDialog) open() error {
 		manager = NewWindowManager()
 	}
 	role := WindowRoleUtility
-	if runtime.GOOS == "darwin" {
-		// macOS capture surfaces sit above normal topmost panels; this role shares their level and still uses logical points.
-		role = WindowRoleScreenshot
-	}
 	size := dialog.size()
 	dialog.host = woxwidget.NewHost(dialog.build)
 	managed, _, err := manager.Open("wox.screenshot.size", WindowOptions{
@@ -229,11 +224,9 @@ func (dialog *screenshotSizeDialog) closed() {
 // draw leaves Windows' outer corners to DWM instead of layering a second rounded outline over its backdrop.
 func (dialog *screenshotSizeDialog) draw(displayList *DisplayList, frame FrameInfo) {
 	dialog.host.Frame(displayList, frame)
-	if runtime.GOOS == "windows" {
-		background := dialog.editor.sizeDialogOptions.Theme.Surface
-		background.A = 255
-		displayList.Clear(background)
-	}
+	background := dialog.editor.sizeDialogOptions.Theme.Surface
+	background.A = 255
+	displayList.Clear(background)
 }
 
 // size fits the form's fixed line slots, standard controls, gaps, and 20-unit outer padding.

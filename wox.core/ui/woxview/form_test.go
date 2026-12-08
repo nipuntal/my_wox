@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -158,9 +157,6 @@ func TestTextFieldSubmitsFormWithKeyboard(t *testing.T) {
 					t.Fatal("plain Enter submitted multiline field")
 				}
 				event.Modifiers = woxui.KeyModifierControl
-				if runtime.GOOS == "darwin" {
-					event.Modifiers = woxui.KeyModifierMeta
-				}
 			}
 			host.Key(event)
 			want := HandlerID("form")

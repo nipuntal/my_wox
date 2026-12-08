@@ -4,7 +4,6 @@ package shell
 
 import (
 	"context"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -41,9 +40,6 @@ func Test005LauncherQueryShellTerminalSearch(t *testing.T) {
 		}
 
 		modifier := woxui.KeyModifierControl
-		if runtime.GOOS == "darwin" {
-			modifier = woxui.KeyModifierMeta
-		}
 		if err := client.PressKey(ctx, woxui.Key("f"), modifier|woxui.KeyModifierShift); err != nil {
 			t.Fatalf("open terminal search: %v", err)
 		}

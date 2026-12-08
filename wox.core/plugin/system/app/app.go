@@ -240,18 +240,8 @@ func (a *appInfo) IsRunning() bool {
 	return a.Pid > 0
 }
 
-func isMacPrefPanePath(appPath string) bool {
-	return util.IsMacOS() && strings.HasSuffix(strings.ToLower(appPath), ".prefpane")
-}
-
 func isMacSystemSettingsPath(appPath string) bool {
-	if !util.IsMacOS() {
-		return false
-	}
-	if isMacPrefPanePath(appPath) {
-		return true
-	}
-	return strings.HasPrefix(strings.ToLower(appPath), "x-apple.systempreferences:")
+	return false
 }
 
 type appDirectory struct {
@@ -892,7 +882,7 @@ func (a *ApplicationPlugin) buildAppActions(info appInfo, displayName string, co
 
 				// macOS activates the running app when its bundle is opened.
 				// Windows and Linux raise an existing window before starting another process.
-				if util.IsWindows() {
+				{
 					util.GetLogger().Info(ctx, fmt.Sprintf("app_launch_timing stage=get_pid_start elapsedMs=%d", time.Since(launchStart).Milliseconds()))
 					pidStart := time.Now()
 					currentPid := a.retriever.GetPid(ctx, info)
@@ -911,16 +901,6 @@ func (a *ApplicationPlugin) buildAppActions(info appInfo, displayName string, co
 						a.api.Log(ctx, plugin.LogLevelInfo, "window activation failed, launching new instance")
 					}
 				}
-				if util.IsLinux() {
-					util.GetLogger().Info(ctx, "app_launch_timing stage=activate_start")
-					activateStart := time.Now()
-					activated := tryActivateExistingLinuxApp(ctx, a.api, info)
-					util.GetLogger().Info(ctx, fmt.Sprintf("app_launch_timing stage=activate_done activated=%t costMs=%d", activated, time.Since(activateStart).Milliseconds()))
-					if activated {
-						a.api.Log(ctx, plugin.LogLevelInfo, "activated existing application window")
-						return
-					}
-				}
 
 				// Bug fix: Linux app indexing now returns .desktop launcher files instead of raw
 				// executables. Launching them through gio preserves the desktop entry's Exec
@@ -928,15 +908,7 @@ func (a *ApplicationPlugin) buildAppActions(info appInfo, displayName string, co
 				var runErr error
 				util.GetLogger().Info(ctx, "app_launch_timing stage=shell_open_start")
 				shellStart := time.Now()
-				if util.IsLinux() && strings.HasSuffix(strings.ToLower(info.Path), ".desktop") {
-					_, runErr = shell.Run("gio", "launch", info.Path)
-					if runErr != nil {
-						a.api.Log(ctx, plugin.LogLevelWarning, fmt.Sprintf("gio launch failed for %s: %s", diagnostic.PathKind(info.Path), diagnostic.ErrorKind(runErr)))
-						runErr = shell.Open(info.Path)
-					}
-				} else {
-					runErr = shell.Open(info.Path)
-				}
+				runErr = shell.Open(info.Path)
 				// Shell return time does not include asynchronous work or the application's window startup.
 				util.GetLogger().Info(ctx, fmt.Sprintf("app_launch_timing stage=shell_open_done costMs=%d error=%T", time.Since(shellStart).Milliseconds(), runErr))
 				if runErr != nil {
@@ -949,7 +921,7 @@ func (a *ApplicationPlugin) buildAppActions(info appInfo, displayName string, co
 
 	actions = append(actions, a.buildNewWindowAction(info, displayName, contextData, actions[0].Action))
 
-	if util.IsWindows() {
+	{
 		extension := strings.ToLower(filepath.Ext(info.Path))
 		canRunAsAdministrator := info.Type == AppTypeDesktop && (extension == ".exe" || extension == ".lnk")
 		canRunAsAdministrator = canRunAsAdministrator || info.Type == AppTypeUWP && info.CanRunAsAdministrator
@@ -1024,7 +996,7 @@ func (a *ApplicationPlugin) buildAppActions(info appInfo, displayName string, co
 	// Bug fix: Linux cannot show the true system context menu behind this action,
 	// so keep the entry only on platforms where nativecontextmenu can honor the
 	// label instead of exposing a file-manager fallback as if it were equivalent.
-	if info.Type != AppTypeUWP && info.Type != AppTypeAppsFolder && info.Type != AppTypeWindowsSetting && nativecontextmenu.IsSupported() {
+	if info.Type != AppTypeUWP && info.Type != AppTypeAppsFolder && info.Type != AppTypeWindowsSetting {
 		actions = append(actions, plugin.QueryResultAction{
 			Name:        "i18n:plugin_file_show_context_menu",
 			Icon:        icons.Get(icons.ActionContextMenu),
@@ -1128,27 +1100,15 @@ func (a *ApplicationPlugin) getQueryResultIcon(info appInfo, isLaunchpadQuery bo
 		return info.Icon
 	}
 
-	if util.IsWindows() {
-		if info.ResolvedIconPath != "" {
-			return common.NewWoxImageAbsolutePath(info.ResolvedIconPath)
-		}
-		// Launch paths can be shortcuts or shell:AppsFolder IDs, not icon sources.
-		// Reuse the retriever's resolved executable/resource for full-size extraction;
-		// packaged apps and generated settings icons already have dedicated artwork.
-		if source := strings.TrimSpace(info.IconSourcePath); source != "" && info.Type != AppTypeUWP && info.Type != AppTypeWindowsSetting {
-			return common.NewWoxImageFileIcon(source)
-		}
-		return info.Icon
+	if info.ResolvedIconPath != "" {
+		return common.NewWoxImageAbsolutePath(info.ResolvedIconPath)
 	}
-
-	// Launchpad uses the generic grid icon polish path. Return the app path as a file icon source
-	// instead of the indexed list icon so Manager.PolishResult can resolve it at the core grid size.
-	if strings.TrimSpace(info.Path) != "" && info.Type != AppTypeWindowsSetting && !isMacSystemSettingsPath(info.Path) {
-		return common.NewWoxImageFileIcon(info.Path)
+	// Launch paths can be shortcuts or shell:AppsFolder IDs, not icon sources.
+	// Reuse the retriever's resolved executable/resource for full-size extraction;
+	// packaged apps and generated settings icons already have dedicated artwork.
+	if source := strings.TrimSpace(info.IconSourcePath); source != "" && info.Type != AppTypeUWP && info.Type != AppTypeWindowsSetting {
+		return common.NewWoxImageFileIcon(source)
 	}
-
-	// Generated settings icons and pathless entries cannot be resolved from the file icon API,
-	// so they fall back to the already indexed icon and use the same grid-size polish as other results.
 	return info.Icon
 }
 

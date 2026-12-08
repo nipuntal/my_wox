@@ -11,7 +11,6 @@ import (
 	"wox/plugin/system/quickjump"
 	"wox/setting/definition"
 	"wox/util"
-	"wox/util/airdrop"
 	"wox/util/clipboard"
 	"wox/util/keyboard"
 	"wox/util/selection"
@@ -133,7 +132,7 @@ func (i *SelectionPlugin) Init(ctx context.Context, initParams plugin.InitParams
 // updateSpaceQuickLookListener keeps the platform monitor subscriptions aligned
 // with the platform-specific plugin setting.
 func (i *SelectionPlugin) updateSpaceQuickLookListener(ctx context.Context, enabled bool) {
-	if !enabled || !util.IsWindows() {
+	if !enabled {
 		i.stopSpaceQuickLookListener()
 		return
 	}
@@ -380,23 +379,6 @@ func (i *SelectionPlugin) queryForSelectionFile(ctx context.Context, query plugi
 	})
 	if len(filePaths) == 1 {
 		results = append(results, i.queryForFile(ctx, filePaths[0])...)
-	}
-
-	if util.IsMacOS() {
-		// share with airdrop
-		results = append(results, plugin.QueryResult{
-			Title: i.api.GetTranslation(ctx, "selection_share_with_airdrop"),
-			Icon:  icons.Get(icons.ActionAirdrop),
-			Actions: []plugin.QueryResultAction{
-				{
-					Name: i.api.GetTranslation(ctx, "selection_share"),
-					Icon: icons.Get(icons.ActionAirdrop),
-					Action: func(ctx context.Context, actionContext plugin.ActionContext) {
-						airdrop.Airdrop(filePaths)
-					},
-				},
-			},
-		})
 	}
 
 	return results

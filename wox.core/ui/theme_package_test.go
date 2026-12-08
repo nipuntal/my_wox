@@ -9,7 +9,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"runtime"
 	"syscall"
 	"testing"
 	"time"
@@ -116,7 +115,7 @@ func TestPersistThemePackageWithMonitoring(t *testing.T) {
 	}
 	assertAssetsWatched := func() {
 		t.Helper()
-		if runtime.GOOS == "windows" {
+		{
 			const sharingViolation = syscall.Errno(32)
 			// A child watch blocks this rename; the package's own watch alone does not.
 			target := filepath.Dir(manifest)

@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -140,44 +139,42 @@ func TestLocalKillProcessSingleCommand(t *testing.T) {
 			t.Logf("%s: image loaded (%dx%d), value=%s, tooltip retained", asset, pixels.Bounds().Dx(), pixels.Bounds().Dy(), value.Text)
 		}
 	})
-	if runtime.GOOS == "windows" {
-		t.Run("Chrome and ordinary process icons", func(t *testing.T) {
-			var chrome, ordinary *plugin.QueryResult
-			for i := range initial.Results {
-				row := &initial.Results[i]
-				if strings.EqualFold(row.Title, "chrome") {
-					chrome = row
-				}
-				if row.Icon.ImageType == common.WoxImageTypeEmoji && row.Icon.ImageData == "🖥️" {
-					ordinary = row
-				}
+	t.Run("Chrome and ordinary process icons", func(t *testing.T) {
+		var chrome, ordinary *plugin.QueryResult
+		for i := range initial.Results {
+			row := &initial.Results[i]
+			if strings.EqualFold(row.Title, "chrome") {
+				chrome = row
 			}
-			if ordinary == nil {
-				t.Fatal("ordinary processes did not return the desktop emoji")
+			if row.Icon.ImageType == common.WoxImageTypeEmoji && row.Icon.ImageData == "🖥️" {
+				ordinary = row
 			}
-			// Use the same loader as Wox, including its existing emoji cache/download path.
-			emoji, err := ordinary.Icon.ToImageWithContext(ctx)
-			if err != nil || emoji == nil || emoji.Bounds().Empty() {
-				t.Fatalf("ordinary process emoji did not load: %v", err)
-			}
-			t.Logf("ordinary process %s: emoji loaded (%dx%d)", ordinary.Title, emoji.Bounds().Dx(), emoji.Bounds().Dy())
-			if chrome == nil {
-				t.Skip("start Chrome to verify its executable icon")
-			}
-			if chrome.Icon.ImageType != common.WoxImageTypeFileIcon || !strings.EqualFold(filepath.Base(chrome.Icon.ImageData), "chrome.exe") {
-				t.Fatalf("Chrome fileIcon was lost: %+v", chrome.Icon)
-			}
-			if _, err := os.Stat(chrome.Icon.ImageData); err != nil {
-				t.Fatal(err)
-			}
-			icon := common.ConvertIcon(ctx, chrome.Icon, dir)
-			pixels, err := icon.ToImageWithContext(ctx)
-			if err != nil || pixels == nil || pixels.Bounds().Empty() {
-				t.Fatalf("Chrome executable icon did not load: %v", err)
-			}
-			t.Logf("Chrome: executable icon loaded through Wox (%dx%d)", pixels.Bounds().Dx(), pixels.Bounds().Dy())
-		})
-	}
+		}
+		if ordinary == nil {
+			t.Fatal("ordinary processes did not return the desktop emoji")
+		}
+		// Use the same loader as Wox, including its existing emoji cache/download path.
+		emoji, err := ordinary.Icon.ToImageWithContext(ctx)
+		if err != nil || emoji == nil || emoji.Bounds().Empty() {
+			t.Fatalf("ordinary process emoji did not load: %v", err)
+		}
+		t.Logf("ordinary process %s: emoji loaded (%dx%d)", ordinary.Title, emoji.Bounds().Dx(), emoji.Bounds().Dy())
+		if chrome == nil {
+			t.Skip("start Chrome to verify its executable icon")
+		}
+		if chrome.Icon.ImageType != common.WoxImageTypeFileIcon || !strings.EqualFold(filepath.Base(chrome.Icon.ImageData), "chrome.exe") {
+			t.Fatalf("Chrome fileIcon was lost: %+v", chrome.Icon)
+		}
+		if _, err := os.Stat(chrome.Icon.ImageData); err != nil {
+			t.Fatal(err)
+		}
+		icon := common.ConvertIcon(ctx, chrome.Icon, dir)
+		pixels, err := icon.ToImageWithContext(ctx)
+		if err != nil || pixels == nil || pixels.Bounds().Empty() {
+			t.Fatalf("Chrome executable icon did not load: %v", err)
+		}
+		t.Logf("Chrome: executable icon loaded through Wox (%dx%d)", pixels.Bounds().Dx(), pixels.Bounds().Dy())
+	})
 	session := p.sessions[query.SessionId]
 	if session == nil || session.command.Name != "index" {
 		t.Fatal("bare trigger did not launch index")

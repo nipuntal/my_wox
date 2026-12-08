@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -90,9 +89,6 @@ func injectClipboardSmokeImage(t *testing.T, ctx context.Context, imagePath stri
 // Clipboard plugin promotes to an image, so the readback has to match the format
 // that was written instead of always expecting image bytes.
 func clipboardHoldsInjection(data woxclipboard.Data, imagePath string, expectedColor color.RGBA, width, height int) bool {
-	if runtime.GOOS != "windows" {
-		return clipboardImageMatches(data, expectedColor, width, height)
-	}
 	fileData, ok := data.(*woxclipboard.FilePathData)
 	if !ok {
 		return false
@@ -201,52 +197,11 @@ func describeClipboardResults(snapshot woxwidget.AutomationSnapshot) string {
 // writeExternalImageClipboard changes the OS clipboard outside Wox so its watcher treats the image as user-originated.
 func writeExternalImageClipboard(imagePath string) error {
 	var command *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		command = exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", `$path = [Console]::In.ReadToEnd().Trim(); Add-Type -AssemblyName System.Windows.Forms; $files = New-Object System.Collections.Specialized.StringCollection; [void]$files.Add($path); [System.Windows.Forms.Clipboard]::SetFileDropList($files)`)
-	case "darwin":
-		command = exec.Command("osascript", "-e", `on run argv
-	set the clipboard to (read (POSIX file (item 1 of argv)) as «class PNGf»)
-end run`, imagePath)
-	case "linux":
-		candidates := []struct {
-			name string
-			args []string
-		}{
-			{name: "wl-copy", args: []string{"--type", "image/png"}},
-			{name: "xclip", args: []string{"-selection", "clipboard", "-t", "image/png", "-i"}},
-		}
-		for _, candidate := range candidates {
-			path, err := exec.LookPath(candidate.name)
-			if err == nil {
-				command = exec.Command(path, candidate.args...)
-				break
-			}
-		}
-		if command == nil {
-			return fmt.Errorf("no supported Linux image clipboard command found")
-		}
-	default:
-		return fmt.Errorf("unsupported OS %q", runtime.GOOS)
-	}
+	command = exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-Command", `$path = [Console]::In.ReadToEnd().Trim(); Add-Type -AssemblyName System.Windows.Forms; $files = New-Object System.Collections.Specialized.StringCollection; [void]$files.Add($path); [System.Windows.Forms.Clipboard]::SetFileDropList($files)`)
 
-	if runtime.GOOS == "windows" {
-		command.Stdin = strings.NewReader(imagePath)
-	} else if runtime.GOOS == "linux" {
-		data, err := os.ReadFile(imagePath)
-		if err != nil {
-			return err
-		}
-		command.Stdin = bytes.NewReader(data)
-	}
+	command.Stdin = strings.NewReader(imagePath)
 	var stderr bytes.Buffer
-	if runtime.GOOS == "linux" {
-		// xclip forks a selection owner that inherits stderr. A Go pipe would keep
-		// Cmd.Run waiting for EOF until that owner exits.
-		command.Stderr = os.Stderr
-	} else {
-		command.Stderr = &stderr
-	}
+	command.Stderr = &stderr
 	if err := command.Run(); err != nil {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
 	}

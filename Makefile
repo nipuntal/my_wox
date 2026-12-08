@@ -1,4 +1,4 @@
-.PHONY: build clean host _bundle_mac_app _linux_package_icons plugins pluginstats themes plugin-health help dev run sdk _update_sdk_versions _sync_sdk_versions test test-go-ui-unit build-go-ui-smoke clean-go-ui-smoke smoke smoke-core smoke-perf-baseline test-all test-calculator test-converter test-plugin test-time test-network test-quick test-legacy only_test check_deps release release-continue winget-update chocolatey-update appimage deb rpm www
+.PHONY: build clean host plugins pluginstats themes plugin-health help dev run sdk _update_sdk_versions _sync_sdk_versions test test-go-ui-unit build-go-ui-smoke clean-go-ui-smoke smoke smoke-core smoke-perf-baseline test-all test-calculator test-converter test-plugin test-time test-network test-quick test-legacy only_test check_deps release release-continue winget-update chocolatey-update www
 
 ifeq ($(firstword $(MAKECMDGOALS)),smoke)
 SMOKE_ARGUMENTS := $(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS))
@@ -37,8 +37,8 @@ endif
 PNPM ?= $(shell if command -v pnpm >/dev/null 2>&1 && pnpm --version >/dev/null 2>&1; then echo pnpm; elif command -v corepack >/dev/null 2>&1 && corepack pnpm --version >/dev/null 2>&1; then echo "corepack pnpm"; else echo pnpm; fi)
 export PNPM
 
-# The macOS bundle target re-invokes this Makefile from release/, so version
-# reads must use this file's directory instead of the current working directory.
+# Version reads use this file's directory instead of the current working directory,
+# so nested make invocations from other folders resolve the same paths.
 REPO_ROOT := $(abspath $(dir $(firstword $(MAKEFILE_LIST))))
 
 CURRENT_NODEJS_SDK_VERSION := $(shell node -p "require('$(REPO_ROOT)/wox.plugin.nodejs/package.json').version")
@@ -48,68 +48,16 @@ NEXT_PYTHON_SDK_VERSION := $(shell node -e "const parts='$(CURRENT_PYTHON_SDK_VE
 SYNC_NODEJS_SDK_VERSION ?= $(NEXT_NODEJS_SDK_VERSION)
 SYNC_PYTHON_SDK_VERSION ?= $(NEXT_PYTHON_SDK_VERSION)
 
-# Determine the current platform
-ifeq ($(OS),Windows_NT)
-    PLATFORM := windows
-    ARCH := amd64
-else
-    UNAME_S := $(shell uname -s)
-    ifeq ($(UNAME_S),Linux)
-        PLATFORM := linux
-        ARCH := amd64
-    endif
-    ifeq ($(UNAME_S),Darwin)
-        PLATFORM := macos
-        UNAME_M := $(shell uname -m)
-        ifeq ($(UNAME_M),arm64)
-            ARCH := arm64
-        else
-            ARCH := amd64
-        endif
-    endif
-endif
+# Wox is built for Windows only.
+PLATFORM := windows
+ARCH ?= amd64
 
-# Same output name as the VS Code Run Wox launch config. A stable macOS binary
-# path lets AppKit reuse tray positions, and Windows LocalDumps is registered
-# for __debug_bin_wox.exe.
-DEBUG_BIN_NAME := __debug_bin_wox$(if $(filter windows,$(PLATFORM)),.exe,)
+# Same output name as the VS Code Run Wox launch config. Windows LocalDumps is
+# registered for __debug_bin_wox.exe.
+DEBUG_BIN_NAME := __debug_bin_wox.exe
 RELEASE_DIR := release
 # Keep package version in sync with the embedded updater constant used by release binaries.
 VERSION := $(shell sed -n 's/^const CURRENT_VERSION = "\(.*\)"/\1/p' $(REPO_ROOT)/wox.core/updater/version.go)
-APPIMAGE_TOOL ?= appimagetool.AppImage
-APPIMAGE_DIR := $(RELEASE_DIR)/wox.AppDir
-APPIMAGE_NAME := wox-linux-$(ARCH).AppImage
-APPIMAGE_DESKTOP_FILE := io.github.WoxLauncher.Wox.desktop
-APPIMAGE_ICON_FILE := io.github.WoxLauncher.Wox.png
-ifeq ($(ARCH),amd64)
-	APPIMAGE_ARCH := x86_64
-else
-	APPIMAGE_ARCH := $(ARCH)
-endif
-# Debian and RPM both sort ~ before the final release, so 2.4.0-beta.2 becomes 2.4.0~beta.2.
-DEB_VERSION := $(shell printf '%s' '$(VERSION)' | sed 's/-/~/')
-DEB_DIR := $(RELEASE_DIR)/wox.debroot
-DEB_NAME := wox-linux-$(ARCH).deb
-DEB_ARCH := $(ARCH)
-DEB_DESKTOP_FILE := $(APPIMAGE_DESKTOP_FILE)
-DEB_ICON_FILE := $(APPIMAGE_ICON_FILE)
-RPM_VERSION := $(DEB_VERSION)
-RPM_TOPDIR := $(RELEASE_DIR)/wox.rpmbuild
-RPM_SPEC := $(RPM_TOPDIR)/SPECS/wox.spec
-RPM_NAME := wox-linux-$(ARCH).rpm
-RPM_DESKTOP_FILE := $(APPIMAGE_DESKTOP_FILE)
-RPM_ICON_FILE := $(APPIMAGE_ICON_FILE)
-LINUX_METAINFO_FILE := io.github.WoxLauncher.Wox.metainfo.xml
-LINUX_ICON_STAGING := $(RELEASE_DIR)/linux-icons
-ifeq ($(ARCH),amd64)
-	RPM_ARCH := x86_64
-else
-ifeq ($(ARCH),arm64)
-	RPM_ARCH := aarch64
-else
-	RPM_ARCH := $(ARCH)
-endif
-endif
 
 help:
 	@echo "Usage: make [target]"
@@ -127,9 +75,6 @@ help:
 	@echo "  smoke-perf-baseline  Run the perf package 10 times and write JSON artifacts"
 	@echo "  build      Build all components"
 	@echo "  sdk        Bump SDK patch versions, publish SDKs, sync hosts, then run dev"
-	@echo "  appimage   Build Linux AppImage"
-	@echo "  deb        Build Linux .deb package"
-	@echo "  rpm        Build Linux .rpm package"
 	@echo "  plugins    Update plugin store"
 	@echo "  pluginstats  Update plugin statistics locally (requires GITHUB_TOKEN or gh auth login)"
 	@echo "  themes     Update theme store"
@@ -148,19 +93,6 @@ _check_deps:
 	@command -v node >/dev/null 2>&1 || { echo "nodejs is required but not installed. Visit https://nodejs.org/" >&2; exit 1; }
 	@$(PNPM) --version >/dev/null 2>&1 || { echo "pnpm is required but unavailable. Install pnpm globally or enable Corepack for this Node.js installation." >&2; exit 1; }
 	@command -v uv >/dev/null 2>&1 || { echo "uv is required but not installed. Visit https://github.com/astral-sh/uv" >&2; exit 1; }
-ifeq ($(PLATFORM),linux)
-	@if ! command -v $(APPIMAGE_TOOL) >/dev/null 2>&1 && [ ! -x "$(APPIMAGE_TOOL)" ]; then \
-		echo "appimagetool is required but not installed. Install from https://github.com/AppImage/AppImageKit/releases or set APPIMAGE_TOOL to its path." >&2; \
-		exit 1; \
-	fi
-	@command -v dpkg-deb >/dev/null 2>&1 || { echo "dpkg-deb is required on Linux to build .deb packages. Install dpkg-dev." >&2; exit 1; }
-	@command -v rpmbuild >/dev/null 2>&1 || { echo "rpmbuild is required on Linux to build .rpm packages. Install rpm." >&2; exit 1; }
-	@command -v python3 >/dev/null 2>&1 || { echo "python3 is required on Linux to generate software-center icon sizes." >&2; exit 1; }
-	@command -v patchelf >/dev/null 2>&1 || { echo "patchelf is required on Linux to fix bundled shared library rpath." >&2; exit 1; }
-endif
-ifeq ($(PLATFORM),macos)
-	@command -v create-dmg >/dev/null 2>&1 || { echo "create-dmg is required but not installed. Visit https://github.com/create-dmg/create-dmg" >&2; exit 1; }
-endif
 
 ifeq ($(PLATFORM),windows)
 	@uname -s | grep -q '^MINGW64_NT' || { \
@@ -231,186 +163,6 @@ ensure-resources:
 clean-resources:
 	@rm -f wox.core/resource/hosts/placeholder
 	@rm -rf wox.core/resource/ai/skills
-
-# GNOME Software and Discover read AppStream metadata plus 64/128/256 hicolor icons from the package itself.
-_linux_package_icons:
-	@test -f assets/app.png || { echo "Missing assets/app.png" >&2; exit 1; }
-	@test -f assets/linux/$(LINUX_METAINFO_FILE) || { echo "Missing assets/linux/$(LINUX_METAINFO_FILE)" >&2; exit 1; }
-	rm -rf $(LINUX_ICON_STAGING)
-	python3 assets/linux/write_hicolor_icons.py assets/app.png $(LINUX_ICON_STAGING) $(APPIMAGE_ICON_FILE)
-
-appimage:
-ifeq ($(PLATFORM),linux)
-	@echo "Building AppImage..."
-	$(MAKE) _linux_package_icons
-	rm -rf $(APPIMAGE_DIR)
-	mkdir -p $(APPIMAGE_DIR)/usr/bin
-	mkdir -p $(APPIMAGE_DIR)/usr/share/applications
-	mkdir -p $(APPIMAGE_DIR)/usr/share/metainfo
-	mkdir -p $(APPIMAGE_DIR)/usr/share/icons/hicolor/64x64/apps
-	mkdir -p $(APPIMAGE_DIR)/usr/share/icons/hicolor/128x128/apps
-	mkdir -p $(APPIMAGE_DIR)/usr/share/icons/hicolor/256x256/apps
-	cp $(RELEASE_DIR)/wox-linux-$(ARCH) $(APPIMAGE_DIR)/usr/bin/wox
-	chmod +x $(APPIMAGE_DIR)/usr/bin/wox
-	# dlopen dependencies are not discovered from the Wox ELF; bundle layer-shell for COSMIC resizing.
-	mkdir -p $(APPIMAGE_DIR)/usr/lib
-	@layer_shell=$$(ldconfig -p | awk '$$1 == "libgtk-layer-shell.so.0" { print $$NF; exit }'); \
-		test -f "$$layer_shell" || { echo "libgtk-layer-shell0 is required to build the AppImage" >&2; exit 1; }; \
-		cp -L "$$layer_shell" $(APPIMAGE_DIR)/usr/lib/libgtk-layer-shell.so.0
-	cp assets/linux/wox.desktop $(APPIMAGE_DIR)/$(APPIMAGE_DESKTOP_FILE)
-	cp assets/linux/wox.desktop $(APPIMAGE_DIR)/usr/share/applications/$(APPIMAGE_DESKTOP_FILE)
-	cp assets/linux/$(LINUX_METAINFO_FILE) $(APPIMAGE_DIR)/usr/share/metainfo/$(LINUX_METAINFO_FILE)
-	cp assets/linux/AppRun $(APPIMAGE_DIR)/AppRun
-	chmod +x $(APPIMAGE_DIR)/AppRun
-	cp $(LINUX_ICON_STAGING)/256x256/$(APPIMAGE_ICON_FILE) $(APPIMAGE_DIR)/$(APPIMAGE_ICON_FILE)
-	cp $(LINUX_ICON_STAGING)/256x256/$(APPIMAGE_ICON_FILE) $(APPIMAGE_DIR)/.DirIcon
-	cp $(LINUX_ICON_STAGING)/64x64/$(APPIMAGE_ICON_FILE) $(APPIMAGE_DIR)/usr/share/icons/hicolor/64x64/apps/$(APPIMAGE_ICON_FILE)
-	cp $(LINUX_ICON_STAGING)/128x128/$(APPIMAGE_ICON_FILE) $(APPIMAGE_DIR)/usr/share/icons/hicolor/128x128/apps/$(APPIMAGE_ICON_FILE)
-	cp $(LINUX_ICON_STAGING)/256x256/$(APPIMAGE_ICON_FILE) $(APPIMAGE_DIR)/usr/share/icons/hicolor/256x256/apps/$(APPIMAGE_ICON_FILE)
-	ARCH=$(APPIMAGE_ARCH) $(APPIMAGE_TOOL) $(APPIMAGE_DIR) $(RELEASE_DIR)/$(APPIMAGE_NAME)
-else
-	@echo "appimage target is only supported on Linux"
-endif
-
-deb:
-ifeq ($(PLATFORM),linux)
-	@echo "Building .deb package..."
-	@test -n "$(VERSION)" || { echo "Unable to read CURRENT_VERSION from wox.core/updater/version.go" >&2; exit 1; }
-	@test -f "$(RELEASE_DIR)/wox-linux-$(ARCH)" || { echo "Missing $(RELEASE_DIR)/wox-linux-$(ARCH). Run make build first." >&2; exit 1; }
-	$(MAKE) _linux_package_icons
-	rm -rf $(DEB_DIR)
-	mkdir -p $(DEB_DIR)/DEBIAN
-	mkdir -p $(DEB_DIR)/usr/bin
-	mkdir -p $(DEB_DIR)/usr/share/applications
-	mkdir -p $(DEB_DIR)/usr/share/metainfo
-	mkdir -p $(DEB_DIR)/usr/share/pixmaps
-	mkdir -p $(DEB_DIR)/usr/share/icons/hicolor/64x64/apps
-	mkdir -p $(DEB_DIR)/usr/share/icons/hicolor/128x128/apps
-	mkdir -p $(DEB_DIR)/usr/share/icons/hicolor/256x256/apps
-	cp $(RELEASE_DIR)/wox-linux-$(ARCH) $(DEB_DIR)/usr/bin/wox
-	chmod 755 $(DEB_DIR)/usr/bin/wox
-	cp assets/linux/wox.desktop $(DEB_DIR)/usr/share/applications/$(DEB_DESKTOP_FILE)
-	cp assets/linux/$(LINUX_METAINFO_FILE) $(DEB_DIR)/usr/share/metainfo/$(LINUX_METAINFO_FILE)
-	cp $(LINUX_ICON_STAGING)/64x64/$(DEB_ICON_FILE) $(DEB_DIR)/usr/share/icons/hicolor/64x64/apps/$(DEB_ICON_FILE)
-	cp $(LINUX_ICON_STAGING)/128x128/$(DEB_ICON_FILE) $(DEB_DIR)/usr/share/icons/hicolor/128x128/apps/$(DEB_ICON_FILE)
-	cp $(LINUX_ICON_STAGING)/256x256/$(DEB_ICON_FILE) $(DEB_DIR)/usr/share/icons/hicolor/256x256/apps/$(DEB_ICON_FILE)
-	cp $(LINUX_ICON_STAGING)/128x128/$(DEB_ICON_FILE) $(DEB_DIR)/usr/share/pixmaps/$(DEB_ICON_FILE)
-	# Layer-shell is required for live launcher resizing on COSMIC; optional media/web features stay in Recommends.
-	@{ \
-		installed_size=$$(du -sk $(DEB_DIR)/usr | awk '{print $$1}'); \
-		printf '%s\n' \
-			'Package: wox' \
-			'Version: $(DEB_VERSION)' \
-			'Architecture: $(DEB_ARCH)' \
-			'Section: utils' \
-			'Priority: optional' \
-			'Maintainer: Wox Contributors <wox-launcher@users.noreply.github.com>' \
-			'Homepage: https://github.com/Wox-launcher/Wox' \
-			"Installed-Size: $$installed_size" \
-			'Depends: libgtk-3-0, libepoxy0, libx11-6, libxtst6, libgtk-layer-shell0' \
-			'Recommends: libpipewire-0.3-0, libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37' \
-			'Description: A launcher that stays out of your way' \
-			' Wox is a fully native open-source launcher for Linux with GPU rendering,' \
-			' local search, keyboard-first actions, and an extensible plugin system.' \
-			> $(DEB_DIR)/DEBIAN/control; \
-	}
-	printf '%s\n' \
-		'#!/bin/sh' \
-		'set -e' \
-		'if command -v update-desktop-database >/dev/null 2>&1; then' \
-		'  update-desktop-database -q /usr/share/applications || true' \
-		'fi' \
-		'if command -v gtk-update-icon-cache >/dev/null 2>&1; then' \
-		'  gtk-update-icon-cache -q /usr/share/icons/hicolor || true' \
-		'fi' \
-		> $(DEB_DIR)/DEBIAN/postinst
-	chmod 755 $(DEB_DIR)/DEBIAN/postinst
-	dpkg-deb --build --root-owner-group $(DEB_DIR) $(RELEASE_DIR)/$(DEB_NAME)
-else
-	@echo "deb target is only supported on Linux"
-endif
-
-rpm:
-ifeq ($(PLATFORM),linux)
-	@echo "Building .rpm package..."
-	@test -n "$(VERSION)" || { echo "Unable to read CURRENT_VERSION from wox.core/updater/version.go" >&2; exit 1; }
-	@test -f "$(RELEASE_DIR)/wox-linux-$(ARCH)" || { echo "Missing $(RELEASE_DIR)/wox-linux-$(ARCH). Run make build first." >&2; exit 1; }
-	$(MAKE) _linux_package_icons
-	rm -rf $(RPM_TOPDIR)
-	mkdir -p $(RPM_TOPDIR)/BUILD $(RPM_TOPDIR)/RPMS $(RPM_TOPDIR)/SOURCES $(RPM_TOPDIR)/SPECS $(RPM_TOPDIR)/SRPMS
-	# Keep the binary as-is and list only hard-linked GTK/X11 libs; optional dlopen features stay in Recommends.
-	@{ \
-		printf '%s\n' \
-			'%global debug_package %{nil}' \
-			'%global __os_install_post %{nil}' \
-			'%global _build_id_links none' \
-			'%define _binary_payload w2.xzdio' \
-			'' \
-			'Name: wox' \
-			'Version: $(RPM_VERSION)' \
-			'Release: 1' \
-			'Summary: A launcher that stays out of your way' \
-			'License: GPL-3.0-or-later' \
-			'URL: https://github.com/Wox-launcher/Wox' \
-			'BuildArch: $(RPM_ARCH)' \
-			'AutoReqProv: no' \
-			'' \
-			'Requires: libgtk-3.so.0()(64bit)' \
-			'Requires: libepoxy.so.0()(64bit)' \
-			'Requires: libX11.so.6()(64bit)' \
-			'Requires: libXtst.so.6()(64bit)' \
-			'Requires: libgtk-layer-shell.so.0()(64bit)' \
-			'Recommends: libpipewire-0.3.so.0()(64bit)' \
-			'Recommends: libwebkit2gtk-4.1.so.0()(64bit)' \
-			'' \
-			'%description' \
-			'Wox is a fully native open-source launcher for Linux with GPU rendering,' \
-			'local search, keyboard-first actions, and an extensible plugin system.' \
-			'' \
-			'%prep' \
-			'%build' \
-			'%install' \
-			'install -D -m 755 $(abspath $(RELEASE_DIR)/wox-linux-$(ARCH)) %{buildroot}/usr/bin/wox' \
-			'install -D -m 644 $(abspath assets/linux/wox.desktop) %{buildroot}/usr/share/applications/$(RPM_DESKTOP_FILE)' \
-			'install -D -m 644 $(abspath assets/linux/$(LINUX_METAINFO_FILE)) %{buildroot}/usr/share/metainfo/$(LINUX_METAINFO_FILE)' \
-			'install -D -m 644 $(abspath $(LINUX_ICON_STAGING)/64x64/$(RPM_ICON_FILE)) %{buildroot}/usr/share/icons/hicolor/64x64/apps/$(RPM_ICON_FILE)' \
-			'install -D -m 644 $(abspath $(LINUX_ICON_STAGING)/128x128/$(RPM_ICON_FILE)) %{buildroot}/usr/share/icons/hicolor/128x128/apps/$(RPM_ICON_FILE)' \
-			'install -D -m 644 $(abspath $(LINUX_ICON_STAGING)/256x256/$(RPM_ICON_FILE)) %{buildroot}/usr/share/icons/hicolor/256x256/apps/$(RPM_ICON_FILE)' \
-			'install -D -m 644 $(abspath $(LINUX_ICON_STAGING)/128x128/$(RPM_ICON_FILE)) %{buildroot}/usr/share/pixmaps/$(RPM_ICON_FILE)' \
-			'' \
-			'%files' \
-			'%attr(0755,root,root) /usr/bin/wox' \
-			'%attr(0644,root,root) /usr/share/applications/$(RPM_DESKTOP_FILE)' \
-			'%attr(0644,root,root) /usr/share/metainfo/$(LINUX_METAINFO_FILE)' \
-			'%attr(0644,root,root) /usr/share/icons/hicolor/64x64/apps/$(RPM_ICON_FILE)' \
-			'%attr(0644,root,root) /usr/share/icons/hicolor/128x128/apps/$(RPM_ICON_FILE)' \
-			'%attr(0644,root,root) /usr/share/icons/hicolor/256x256/apps/$(RPM_ICON_FILE)' \
-			'%attr(0644,root,root) /usr/share/pixmaps/$(RPM_ICON_FILE)' \
-			'' \
-			'%post' \
-			'if command -v update-desktop-database >/dev/null 2>&1; then' \
-			'  update-desktop-database -q /usr/share/applications || true' \
-			'fi' \
-			'if command -v gtk-update-icon-cache >/dev/null 2>&1; then' \
-			'  gtk-update-icon-cache -q /usr/share/icons/hicolor || true' \
-			'fi' \
-			'' \
-			'%postun' \
-			'if command -v update-desktop-database >/dev/null 2>&1; then' \
-			'  update-desktop-database -q /usr/share/applications || true' \
-			'fi' \
-			'if command -v gtk-update-icon-cache >/dev/null 2>&1; then' \
-			'  gtk-update-icon-cache -q /usr/share/icons/hicolor || true' \
-			'fi' \
-			> $(RPM_SPEC); \
-	}
-	rpmbuild -bb --define '_topdir $(abspath $(RPM_TOPDIR))' $(RPM_SPEC)
-	@rpm_path=$$(find $(RPM_TOPDIR)/RPMS -name '*.rpm' | head -n 1); \
-		test -n "$$rpm_path" || { echo "rpmbuild did not produce an RPM" >&2; exit 1; }; \
-		mv "$$rpm_path" $(RELEASE_DIR)/$(RPM_NAME)
-else
-	@echo "rpm target is only supported on Linux"
-endif
 
 # Test without rebuilding dependencies (fast)
 test: ensure-resources
@@ -483,66 +235,6 @@ test-debug:
 build: clean dev
 	$(MAKE) -C wox.core build
 
-ifeq ($(PLATFORM),linux)
-		$(MAKE) appimage
-		$(MAKE) deb
-		$(MAKE) rpm
-endif
-
-ifeq ($(PLATFORM),macos)
-		# to make sure the working directory is the release directory
-		cd $(RELEASE_DIR) && $(MAKE) -f ../Makefile _bundle_mac_app APP_NAME=wox-mac-$(ARCH)
-endif
-
-_bundle_mac_app:
-	chmod +x $(APP_NAME)
-	rm -rf $(APP_NAME).app Wox.app
-	mkdir -p $(APP_NAME).app/Contents/MacOS
-	mkdir -p $(APP_NAME).app/Contents/Resources
-	cp $(APP_NAME) $(APP_NAME).app/Contents/MacOS/wox
-	cp ../assets/mac/Info.plist $(APP_NAME).app/Contents/Info.plist
-	cp ../assets/mac/app.icns $(APP_NAME).app/Contents/Resources/app.icns
-	mv $(APP_NAME).app Wox.app
-	@if [ -n "$(MACOS_KEYCHAINPWD)" ]; then \
-		security unlock-keychain -p "$(MACOS_KEYCHAINPWD)"; \
-	fi
-	# Keep local development builds separate from an installed production Wox.
-	# The outer development bundle gets a stable designated requirement so TCC grants
-	# survive code changes without requiring an interactive signing certificate.
-	@if [ -n "$(MACOS_SIGN_IDENTITY)" ]; then \
-		codesign --options=runtime --force --entitlements ../assets/mac/Wox.entitlements --sign "$(MACOS_SIGN_IDENTITY)" Wox.app; \
-	else \
-		/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.github.wox.dev" Wox.app/Contents/Info.plist; \
-		codesign --force --deep --sign - Wox.app; \
-		codesign --force --sign - --requirements '=designated => identifier "com.github.wox.dev"' Wox.app; \
-		echo "MACOS_SIGN_IDENTITY is empty; use the stable com.github.wox.dev development requirement"; \
-	fi
-	@if [ -n "$(MACOS_SIGN_IDENTITY)" ]; then \
-		create-dmg \
-			--codesign "$(MACOS_SIGN_IDENTITY)" \
-			--notarize "wox" \
-			--volname "Wox Installer" \
-			--volicon "../assets/mac/app.icns" \
-			--window-pos 200 120 \
-			--window-size 800 400 \
-			--icon-size 100 \
-			--icon "Wox.app" 200 190 \
-			--hide-extension "Wox.app" \
-			--app-drop-link 600 185 \
-			Wox.dmg Wox.app; \
-	else \
-		create-dmg \
-			--volname "Wox Installer" \
-			--volicon "../assets/mac/app.icns" \
-			--window-pos 200 120 \
-			--window-size 800 400 \
-			--icon-size 100 \
-			--icon "Wox.app" 200 190 \
-			--hide-extension "Wox.app" \
-			--app-drop-link 600 185 \
-			Wox.dmg Wox.app; \
-	fi
-	mv "Wox.dmg" $(APP_NAME).dmg
 
 release:
 	cd ci && go run . release

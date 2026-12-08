@@ -1,7 +1,6 @@
 package plugin
 
 import (
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -19,11 +18,7 @@ func TestSelectCurrentOSManifestsKeepsOnlyThisMachine(t *testing.T) {
 		ids = append(ids, manifest.Id)
 	}
 	want := []string{"mac", "mac-alias", "all"}
-	if runtime.GOOS == "windows" {
-		want = []string{"win", "all"}
-	} else if runtime.GOOS == "linux" {
-		want = []string{"linux", "all"}
-	}
+	want = []string{"win", "all"}
 	if strings.Join(ids, ",") != strings.Join(want, ",") {
 		t.Fatalf("ids = %#v, want %#v", ids, want)
 	}

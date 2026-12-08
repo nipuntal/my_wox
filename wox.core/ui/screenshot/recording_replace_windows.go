@@ -1,5 +1,3 @@
-//go:build windows
-
 package screenshot
 
 import "golang.org/x/sys/windows"

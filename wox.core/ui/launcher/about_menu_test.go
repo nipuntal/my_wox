@@ -2,7 +2,6 @@ package launcher
 
 import (
 	"fmt"
-	"runtime"
 	"testing"
 	"wox/common"
 	"wox/common/icons"
@@ -111,9 +110,6 @@ func TestAboutMenuButtonVisibleDefersMessageWhileOpen(t *testing.T) {
 
 func TestAboutMenuHotkeyOpensAndClosesPanel(t *testing.T) {
 	modifiers := woxui.KeyModifierControl | woxui.KeyModifierShift
-	if runtime.GOOS == "darwin" {
-		modifiers = woxui.KeyModifierMeta | woxui.KeyModifierShift
-	}
 	app := bindTestApp(&App{generalSettings: &generalSettingsController{}})
 	event := woxui.KeyEvent{Key: "k", Modifiers: modifiers, Down: true}
 	if !app.actions.onActionKey(event) || !app.actions.actionPanel || app.actions.actionPanelPurpose != actionPanelPurposeAbout {
@@ -126,9 +122,6 @@ func TestAboutMenuHotkeyOpensAndClosesPanel(t *testing.T) {
 
 func TestAboutMenuHotkeyMatchesPrimaryShiftK(t *testing.T) {
 	modifiers := woxui.KeyModifierControl | woxui.KeyModifierShift
-	if runtime.GOOS == "darwin" {
-		modifiers = woxui.KeyModifierMeta | woxui.KeyModifierShift
-	}
 	if !hotkeyMatches(aboutMenuHotkey(), woxui.KeyEvent{Key: "k", Modifiers: modifiers, Down: true}) {
 		t.Fatalf("about menu hotkey %q should match primary+shift+k", aboutMenuHotkey())
 	}
@@ -358,9 +351,6 @@ func TestAboutMenuSettingsShortcutIsRendered(t *testing.T) {
 	}, 600, 600, 60, 40, 1)
 	props := panel.(woxwidget.Stateful).Widget.(launcherview.ActionsProps)
 	modifier := "Ctrl"
-	if runtime.GOOS == "darwin" {
-		modifier = "Cmd"
-	}
 	found := false
 	for _, item := range props.Items {
 		if item.ID == aboutMenuSettingsID {

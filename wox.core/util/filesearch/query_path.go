@@ -3,7 +3,6 @@ package filesearch
 import (
 	"context"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"wox/util/filesearch/column"
@@ -61,7 +60,7 @@ func requiredPathPattern(query SearchQuery) string {
 		}
 		return longest
 	}
-	if strings.Contains(plan.raw, "/") || runtime.GOOS == "windows" && strings.Contains(plan.raw, `\`) {
+	if strings.Contains(plan.raw, "/") || strings.Contains(plan.raw, `\`) {
 		return plan.pathQuery
 	}
 	return ""

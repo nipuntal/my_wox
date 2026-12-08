@@ -7,7 +7,6 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -203,9 +202,6 @@ func TestMarkdownEditorReadOnlyAndOneShotReveal(t *testing.T) {
 	require.True(t, editor.ReadOnly)
 
 	primary := ui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		primary = ui.KeyModifierMeta
-	}
 
 	// Mutating shortcuts and link bar are blocked in read-only mode.
 	editor.Editor.SetSelection(0, 5)
@@ -423,9 +419,6 @@ func TestMarkdownEditorDebounceFlushAndPreFrameRevoke(t *testing.T) {
 	editor.OnMarkdownChanged("via shortcut")
 	require.Len(t, events, prevEvents)
 	primary := ui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		primary = ui.KeyModifierMeta
-	}
 	require.True(t, host.Key(ui.KeyEvent{Key: "n", Modifiers: primary, Down: true}))
 	require.Len(t, events, prevEvents+2)
 	require.Equal(t, HandlerID("save"), events[prevEvents].Handler)

@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -20,13 +19,14 @@ import (
 	"wox/common/icons"
 	"wox/util/diagnostic"
 
-	"github.com/disintegration/imaging"
 	woxcomponent "wox/ui/launcher/component"
 	launcherview "wox/ui/launcher/view"
 	woxui "wox/ui/runtime"
 	woxwidget "wox/ui/widget"
 	"wox/util"
 	"wox/util/wallpaper"
+
+	"github.com/disintegration/imaging"
 )
 
 const (
@@ -760,8 +760,5 @@ func (c *themeSettingsController) overwriteThemeEditorDraft() {
 
 // themeEditorChromeHelp follows the native platform's custom-outline material policy.
 func (c *themeSettingsController) themeEditorChromeHelp() string {
-	if runtime.GOOS == "linux" {
-		return c.language.translate("i18n:ui_theme_editor_chrome_help_linux")
-	}
 	return c.language.translate("i18n:ui_theme_editor_chrome_help")
 }

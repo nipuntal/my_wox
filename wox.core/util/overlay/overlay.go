@@ -697,9 +697,6 @@ func stickyWindowBounds(options WindowOptions, target window.ManagedWindow, disp
 		return woxui.Rect{}, false
 	}
 	bounds := woxui.Rect{X: float32(target.Bounds.X), Y: float32(target.Bounds.Y), Width: float32(target.Bounds.Width), Height: float32(target.Bounds.Height)}
-	if runtime.GOOS != "windows" {
-		return bounds, true
-	}
 	if displays == nil {
 		displays, _ = screen.ListDisplays()
 	}

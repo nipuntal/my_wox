@@ -10,8 +10,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -46,20 +44,8 @@ func Test006LauncherInputRepaintDamage(t *testing.T) {
 
 		snapshot = smoke.OpenResultActionPanel(t, ctx, client)
 		var surface woxui.Rect
-		if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
-			// The renderer-blurred floating material samples the back buffer under the panel, so
-			// any repaint inside the panel must cover the whole panel plus the blur's sampling
-			// margin. Derive the panel from its rows and filter; the outset absorbs panel padding,
-			// the header above the rows, the blur margin and the host paint outset.
-			for _, node := range snapshot.Tree.Nodes {
-				if strings.HasPrefix(node.AutomationID, "action-") {
-					surface = unionRect(surface, node.Bounds)
-				}
-			}
-			surface = expandRect(surface, 96)
-		}
 		assertIdleInputDamage(t, ctx, client, snapshot, "action-search", surface, false)
-		if runtime.GOOS == "windows" {
+		{
 			if err := client.SimulateRendererDeviceRemoved(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -134,18 +120,16 @@ func assertIdleInputDamage(t *testing.T, ctx context.Context, client *automation
 				continue
 			}
 			local := containsRect(allowed, sample.LogicalDamage)
-			if runtime.GOOS == "windows" {
-				local = local && sample.LogicalDamage.Width <= 2
-				if !highlights {
-					local = local && sample.RendererResources.CacheHits > 0 && sample.RendererResources.TextRasterizations == 0
-				}
+			local = local && sample.LogicalDamage.Width <= 2
+			if !highlights {
+				local = local && sample.RendererResources.CacheHits > 0 && sample.RendererResources.TextRasterizations == 0
 			}
 			if local {
 				consecutiveLocal++
 				// Pixel proof uses these same presented caret frames. A second loop would
 				// wait through another two blinks, and a fixed sleep after each semantics
 				// change captures phases that have not reached the screen yet.
-				if runtime.GOOS == "windows" && !highlights {
+				if !highlights {
 					if pixels == nil {
 						pixels = newCaretPixelProof(t, ctx, client, sample.LogicalDamage)
 					}

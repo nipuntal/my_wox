@@ -5,7 +5,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -207,9 +206,7 @@ func clipboardImportFileKey(paths []string) string {
 			continue
 		}
 		filePath = filepath.Clean(filePath)
-		if runtime.GOOS == "windows" {
-			filePath = strings.ToLower(filePath)
-		}
+		filePath = strings.ToLower(filePath)
 		parts = append(parts, filePath)
 	}
 	return strings.Join(parts, "\n")

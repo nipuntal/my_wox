@@ -1,7 +1,6 @@
 package component
 
 import (
-	"runtime"
 	"testing"
 
 	woxui "wox/ui/runtime"
@@ -213,9 +212,6 @@ func TestWoxHotkeyRecorderAsksOnKeyBeforeConsuming(t *testing.T) {
 	host.Frame(&displayList, woxui.FrameInfo{Size: woxui.Size{Width: 200, Height: 80}, PixelSize: woxui.PixelSize{Width: 200, Height: 80}, Scale: 1})
 
 	primary := woxui.KeyModifierControl
-	if runtime.GOOS == "darwin" {
-		primary = woxui.KeyModifierMeta
-	}
 	save := woxui.KeyEvent{Key: woxui.KeyEnter, Down: true, Modifiers: primary}
 	if !host.Key(save) {
 		t.Fatal("OnKey should be able to consume a parent shortcut")

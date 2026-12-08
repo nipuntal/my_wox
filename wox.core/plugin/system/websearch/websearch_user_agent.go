@@ -3,7 +3,6 @@ package websearch
 import (
 	"strings"
 	"wox/setting/definition"
-	"wox/util"
 )
 
 const (
@@ -23,14 +22,10 @@ func getWebviewUserAgentOptions() []definition.PluginSettingValueSelectOption {
 	options := []definition.PluginSettingValueSelectOption{
 		{Label: "i18n:plugin_websearch_user_agent_auto", Value: webviewUserAgentAuto},
 	}
-	if util.IsMacOS() {
-		options = append(options, definition.PluginSettingValueSelectOption{Label: "i18n:plugin_websearch_user_agent_desktop_safari", Value: webviewUserAgentDesktopSafari})
-	} else {
-		options = append(options,
-			definition.PluginSettingValueSelectOption{Label: "i18n:plugin_websearch_user_agent_desktop_edge", Value: webviewUserAgentDesktopEdge},
-			definition.PluginSettingValueSelectOption{Label: "i18n:plugin_websearch_user_agent_desktop_chrome", Value: webviewUserAgentDesktopChrome},
-		)
-	}
+	options = append(options,
+		definition.PluginSettingValueSelectOption{Label: "i18n:plugin_websearch_user_agent_desktop_edge", Value: webviewUserAgentDesktopEdge},
+		definition.PluginSettingValueSelectOption{Label: "i18n:plugin_websearch_user_agent_desktop_chrome", Value: webviewUserAgentDesktopChrome},
+	)
 	return append(options,
 		definition.PluginSettingValueSelectOption{Label: "i18n:plugin_websearch_user_agent_mobile_safari", Value: webviewUserAgentMobileSafari},
 		definition.PluginSettingValueSelectOption{Label: "i18n:plugin_websearch_user_agent_mobile_chrome", Value: webviewUserAgentMobileChrome},

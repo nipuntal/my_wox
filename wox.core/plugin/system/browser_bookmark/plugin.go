@@ -364,16 +364,6 @@ func (c *BrowserBookmarkPlugin) getBookmarkIndexableInstalledBrowsers() []browse
 			continue
 		}
 		available := browser.IsInstalled(localBrowser.ID)
-		if !available && util.IsLinux() {
-			// Flatpak browsers need not expose an executable on the host PATH.
-			for _, root := range getLinuxBookmarkRootDirs(localBrowser.ID) {
-				resolvedRoot, err := util.ExpandHomeDir(root)
-				if err == nil && util.IsDirExists(resolvedRoot) {
-					available = true
-					break
-				}
-			}
-		}
 		if !available {
 			continue
 		}

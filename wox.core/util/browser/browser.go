@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"wox/common"
@@ -127,19 +126,8 @@ func GetInstalledBrowsers() []BrowserOption {
 }
 
 func IsInstalled(browserID string) bool {
-	switch {
-	case util.IsWindows():
-		_, ok := resolveWindowsBrowserExecutable(browserID)
-		return ok
-	case util.IsMacOS():
-		_, ok := resolveMacBrowserApp(browserID)
-		return ok
-	case util.IsLinux():
-		_, ok := resolveLinuxBrowserCommand(browserID)
-		return ok
-	default:
-		return false
-	}
+	_, ok := resolveWindowsBrowserExecutable(browserID)
+	return ok
 }
 
 func OpenURL(url string, browserID string) error {
@@ -164,49 +152,15 @@ func openURL(targetURL string, browserID string, private bool) error {
 		return shell.Open(targetURL)
 	}
 
-	switch {
-	case util.IsWindows():
-		executable, ok := resolveWindowsBrowserExecutable(id)
-		if !ok {
-			return shell.Open(targetURL)
-		}
-		_, err := shell.Run(executable, args...)
-		if err != nil {
-			return openURLInSystemBrowserWithFallback(targetURL, err)
-		}
-		return nil
-	case util.IsMacOS():
-		appPath, ok := resolveMacBrowserApp(id)
-		if !ok {
-			return shell.Open(targetURL)
-		}
-		// Existing Chrome-family processes ignore --args unless open starts a new instance.
-		if private && len(privateWindowArgs(id)) > 0 {
-			openArgs := append([]string{"-na", appPath, "--args"}, args...)
-			_, err := shell.Run("open", openArgs...)
-			if err != nil {
-				return openURLInSystemBrowserWithFallback(targetURL, err)
-			}
-			return nil
-		}
-		_, err := shell.Run("open", "-a", appPath, targetURL)
-		if err != nil {
-			return openURLInSystemBrowserWithFallback(targetURL, err)
-		}
-		return nil
-	case util.IsLinux():
-		command, ok := resolveLinuxBrowserCommand(id)
-		if !ok {
-			return shell.Open(targetURL)
-		}
-		_, err := shell.Run(command, args...)
-		if err != nil {
-			return openURLInSystemBrowserWithFallback(targetURL, err)
-		}
-		return nil
-	default:
+	executable, ok := resolveWindowsBrowserExecutable(id)
+	if !ok {
 		return shell.Open(targetURL)
 	}
+	_, err := shell.Run(executable, args...)
+	if err != nil {
+		return openURLInSystemBrowserWithFallback(targetURL, err)
+	}
+	return nil
 }
 
 // resolveLaunchBrowserID treats "system" as unknown and, for private windows,
@@ -309,77 +263,6 @@ func getWindowsProgramFilesDirs() []string {
 	})
 }
 
-func resolveMacBrowserApp(browserID string) (string, bool) {
-	for _, candidate := range getMacBrowserAppCandidates(NormalizeBrowserID(browserID)) {
-		if util.IsDirExists(candidate) {
-			return candidate, true
-		}
-	}
-	return "", false
-}
-
-func getMacBrowserAppCandidates(browserID string) []string {
-	homeDir, _ := os.UserHomeDir()
-
-	addAppCandidates := func(appName string) []string {
-		candidates := []string{
-			filepath.Join("/Applications", appName),
-		}
-		if homeDir != "" {
-			candidates = append(candidates, filepath.Join(homeDir, "Applications", appName))
-		}
-		return candidates
-	}
-
-	switch browserID {
-	case BrowserIDSafari:
-		candidates := []string{"/System/Applications/Safari.app"}
-		return append(candidates, addAppCandidates("Safari.app")...)
-	case BrowserIDChrome:
-		return addAppCandidates("Google Chrome.app")
-	case BrowserIDEdge:
-		return addAppCandidates("Microsoft Edge.app")
-	case BrowserIDFirefox:
-		return addAppCandidates("Firefox.app")
-	case BrowserIDBrave:
-		return addAppCandidates("Brave Browser.app")
-	case BrowserIDOpera:
-		return addAppCandidates("Opera.app")
-	case BrowserIDChromium:
-		return addAppCandidates("Chromium.app")
-	default:
-		return nil
-	}
-}
-
-func resolveLinuxBrowserCommand(browserID string) (string, bool) {
-	for _, command := range getLinuxBrowserCandidateCommands(NormalizeBrowserID(browserID)) {
-		if executable, err := exec.LookPath(command); err == nil {
-			return executable, true
-		}
-	}
-	return "", false
-}
-
-func getLinuxBrowserCandidateCommands(browserID string) []string {
-	switch browserID {
-	case BrowserIDChrome:
-		return []string{"google-chrome", "google-chrome-stable"}
-	case BrowserIDEdge:
-		return []string{"microsoft-edge", "microsoft-edge-stable"}
-	case BrowserIDFirefox:
-		return []string{"firefox"}
-	case BrowserIDBrave:
-		return []string{"brave-browser"}
-	case BrowserIDOpera:
-		return []string{"opera"}
-	case BrowserIDChromium:
-		return []string{"chromium", "chromium-browser"}
-	default:
-		return nil
-	}
-}
-
 func uniqueNonEmptyStrings(values []string) []string {
 	unique := make(map[string]struct{})
 	var result []string
@@ -411,15 +294,7 @@ func BrowserIDForIdentity(identity string, appPath string) string {
 		return ""
 	}
 
-	switch {
-	case util.IsWindows():
-		return windowsIdentityToBrowserID(id, strings.ToLower(strings.TrimSpace(appPath)))
-	case util.IsMacOS():
-		return macIdentityToBrowserID(id)
-	case util.IsLinux():
-		return linuxIdentityToBrowserID(id)
-	}
-	return ""
+	return windowsIdentityToBrowserID(id, strings.ToLower(strings.TrimSpace(appPath)))
 }
 
 // windowsIdentityToBrowserID maps a Windows exe base name to a browser ID.
@@ -460,26 +335,6 @@ func macIdentityToBrowserID(id string) string {
 		return BrowserIDOpera
 	case "com.apple.safari":
 		return BrowserIDSafari
-	}
-	return ""
-}
-
-// linuxIdentityToBrowserID maps a Linux executable command to a browser ID.
-func linuxIdentityToBrowserID(id string) string {
-	base := filepath.Base(id)
-	switch base {
-	case "google-chrome", "google-chrome-stable":
-		return BrowserIDChrome
-	case "chromium", "chromium-browser":
-		return BrowserIDChromium
-	case "microsoft-edge", "microsoft-edge-stable":
-		return BrowserIDEdge
-	case "firefox":
-		return BrowserIDFirefox
-	case "brave-browser":
-		return BrowserIDBrave
-	case "opera":
-		return BrowserIDOpera
 	}
 	return ""
 }

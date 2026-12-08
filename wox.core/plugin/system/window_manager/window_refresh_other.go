@@ -1,5 +1,3 @@
-//go:build !darwin
-
 package window_manager
 
 import "wox/util/window"

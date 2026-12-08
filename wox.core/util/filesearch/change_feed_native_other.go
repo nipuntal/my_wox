@@ -1,5 +1,3 @@
-//go:build !linux
-
 package filesearch
 
 import "github.com/fsnotify/fsnotify"

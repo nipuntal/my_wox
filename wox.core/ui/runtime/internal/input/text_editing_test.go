@@ -1,7 +1,6 @@
 package input
 
 import (
-	"runtime"
 	"testing"
 	"time"
 )
@@ -91,9 +90,6 @@ func TestTextEditorSelectAllUndoAndRedoShortcuts(t *testing.T) {
 }
 
 func wordModifierForTest() KeyModifiers {
-	if runtime.GOOS == "darwin" {
-		return KeyModifierAlt
-	}
 	return KeyModifierControl
 }
 

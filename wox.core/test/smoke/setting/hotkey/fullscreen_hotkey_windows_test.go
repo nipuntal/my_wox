@@ -1,4 +1,4 @@
-//go:build wox_ui_smoke && windows
+//go:build wox_ui_smoke
 
 package hotkey
 
@@ -11,8 +11,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/lxn/win"
 	utilwindow "wox/util/window"
+
+	"github.com/lxn/win"
 )
 
 const (
