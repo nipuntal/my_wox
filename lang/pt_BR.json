@@ -2762,6 +2762,7 @@
   "plugin_ai_chat_enable_fallback_search": "Busca de fallback",
   "plugin_ai_chat_enable_fallback_search_tooltip": "Quando ativado, o Wox pode retornar 'usar IA para pesquisar <consulta>' como fallback quando nenhum plugin sem debounce retornar resultado ainda. Plugins com debounce não são aguardados, então resultados atrasados ainda podem aparecer depois",
   "plugin_ai_chat_fallback_search_chat_for": "Usar IA para %s",
+  "plugin_ai_chat_fallback_ask_claude": "Perguntar ao Claude: %s",
   "plugin_ai_chat_start_chat": "Iniciar conversa",
   "plugin_ai_chat_selection_quote": "Perguntar no chat de IA",
   "plugin_ai_chat_selection_quote_action": "Perguntar",

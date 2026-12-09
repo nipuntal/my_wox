@@ -220,12 +220,19 @@ func (m *Manager) polishResult(ctx context.Context, pluginInstance *Instance, qu
 	ScoreFeatureCostUs := time.Since(scoreFeatureTimingStart).Microseconds()
 	autoScoreStart := util.GetSystemTimestamp()
 	autoScoreTimingStart := time.Now()
+	var usageScore int64
 	if !ignoreAutoScore {
-		score := m.calculateResultScore(ctx, pluginInstance.Metadata.Id, result, query)
-		if score > 0 {
-			logger.Debug(ctx, fmt.Sprintf("<%s> result(%s) add score: %d", pluginInstance.GetName(ctx), result.Title, score))
-			result.Score += score
+		usageScore = m.calculateResultScore(ctx, pluginInstance.Metadata.Id, result, query)
+		if usageScore > 0 {
+			logger.Debug(ctx, fmt.Sprintf("<%s> result(%s) add score: %d", pluginInstance.GetName(ctx), result.Title, usageScore))
 		}
+	}
+	if query.IsGlobalQuery() && !isMRUQuery && pluginInstance.Metadata.Id != fileSearchPluginID {
+		// Plugin scores are on unrelated scales; global results rank by how the query matches the
+		// title (see global_rank.go). Files keep their own order in their own group.
+		result.Score = globalResultRankScore(pluginInstance.Metadata.Id, query.Search, result.Title, result.Score, usageScore, result.MatchTitles...)
+	} else {
+		result.Score += max(0, usageScore)
 	}
 	// System plugins use this to keep a navigation row, such as "..", first in global search.
 	if result.RankAboveUsage && !isMRUQuery {

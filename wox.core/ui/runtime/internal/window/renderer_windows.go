@@ -410,6 +410,21 @@ func (r *nativeRenderer) render(displayList *DisplayList, scale float32) error {
 				C.uint8_t(command.edge.B),
 				C.uint8_t(command.edge.A),
 			)
+		case displayCommandEdgeBlur:
+			commandResult = C.wox_renderer_edge_blur(r.handle, C.float(command.rect.X), C.float(command.rect.Y), C.float(command.rect.Width), C.float(command.rect.Height), C.float(command.stroke), C.int32_t(boolByte(command.blurTop)))
+		case displayCommandLiquidGlassField:
+			glass := command.glass
+			var shapes [MaxLiquidGlassShapes * 5]C.float
+			for i, shape := range glass.Shapes {
+				shapes[i*5], shapes[i*5+1], shapes[i*5+2], shapes[i*5+3], shapes[i*5+4] = C.float(shape.Rect.X), C.float(shape.Rect.Y), C.float(shape.Rect.Width), C.float(shape.Rect.Height), C.float(shape.Radius)
+			}
+			commandResult = C.wox_renderer_liquid_glass_field(
+				r.handle, &shapes[0], C.int32_t(len(glass.Shapes)), C.float(glass.Blend),
+				C.float(glass.Material.LiquidGlass), C.float(glass.Material.Sigma), C.float(glass.Material.Brightness), C.float(glass.Material.Saturation),
+				C.uint8_t(glass.Tint.R), C.uint8_t(glass.Tint.G), C.uint8_t(glass.Tint.B), C.uint8_t(glass.Tint.A),
+				C.uint8_t(glass.Rim.R), C.uint8_t(glass.Rim.G), C.uint8_t(glass.Rim.B), C.uint8_t(glass.Rim.A),
+				C.float(glass.ShadowOffset), C.float(glass.ShadowBlur), C.float(glass.ShadowOpacity), C.float(glass.Glow),
+			)
 		case displayCommandBeginOpacity:
 			commandResult = C.wox_renderer_begin_opacity(r.handle, C.float(command.rect.X), C.float(command.rect.Y), C.float(command.rect.Width), C.float(command.rect.Height), C.float(command.opacity), C.int32_t(boolByte(backdropGroups[index])))
 		case displayCommandEndOpacity:
@@ -623,6 +638,22 @@ func (r *nativeRenderer) liquidGlassSuspend() {
 	if r != nil && r.handle != nil {
 		C.wox_renderer_liquid_glass_suspend(r.handle)
 	}
+}
+
+// testWindowsLiquidGlassField renders a fused glass field over a BGRA backdrop through offscreen
+// WARP. The status is S_FALSE (1) when the shader could not run and the bodies fell back.
+func testWindowsLiquidGlassField(backdrop []byte, backdropWidth, backdropHeight, originX, originY int, width, height int, scale float32, field LiquidGlassField) ([]byte, int) {
+	pixels := make([]byte, width*height*4)
+	var shapes [MaxLiquidGlassShapes * 5]C.float
+	for i, shape := range field.Shapes {
+		shapes[i*5], shapes[i*5+1], shapes[i*5+2], shapes[i*5+3], shapes[i*5+4] = C.float(shape.Rect.X), C.float(shape.Rect.Y), C.float(shape.Rect.Width), C.float(shape.Rect.Height), C.float(shape.Radius)
+	}
+	status := C.wox_renderer_test_liquid_glass_field((*C.uint8_t)(unsafe.Pointer(&backdrop[0])), C.int32_t(backdropWidth), C.int32_t(backdropHeight), C.int32_t(originX), C.int32_t(originY),
+		(*C.uint8_t)(unsafe.Pointer(&pixels[0])), C.int32_t(width), C.int32_t(height), C.float(scale),
+		&shapes[0], C.int32_t(len(field.Shapes)), C.float(field.Blend), C.float(field.Material.LiquidGlass), C.float(field.Material.Sigma),
+		C.uint8_t(field.Tint.R), C.uint8_t(field.Tint.G), C.uint8_t(field.Tint.B), C.uint8_t(field.Tint.A),
+		C.float(field.ShadowOffset), C.float(field.ShadowBlur), C.float(field.ShadowOpacity), C.float(field.Glow))
+	return pixels, int(status)
 }
 
 // testWindowsLiquidGlass renders the liquid glass over a BGRA backdrop through offscreen WARP.

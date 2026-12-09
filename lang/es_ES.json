@@ -3047,6 +3047,7 @@
   "plugin_ai_chat_enable_fallback_search_tooltip": "Cuando está activado, Wox ofrece usar el chat con IA para <query> si aún no hay resultados de complementos que responden de inmediato. Los complementos con ejecución diferida pueden mostrar sus resultados más tarde.",
   "plugin_app_open_failed_description": "Fallo al abrir: %s",
   "plugin_ai_chat_fallback_search_chat_for": "Usar chat de IA para %s",
+  "plugin_ai_chat_fallback_ask_claude": "Preguntar a Claude: %s",
   "plugin_ai_chat_start_chat": "Iniciar el chat",
   "plugin_ai_chat_selection_quote": "Preguntar en el chat de IA",
   "plugin_ai_chat_selection_quote_action": "Preguntar",

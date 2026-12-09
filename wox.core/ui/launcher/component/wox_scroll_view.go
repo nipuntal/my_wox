@@ -19,6 +19,8 @@ const (
 type ScrollViewProps struct {
 	// EdgeFade fades only content at scrollable vertical edges, leaving the thumb clear.
 	EdgeFade float32
+	// EdgeBlur also blurs those edges progressively (see woxwidget.ScrollView.EdgeBlur).
+	EdgeBlur float32
 	Theme    ControlTheme
 
 	Key     woxwidget.Key
@@ -245,8 +247,8 @@ func buildWoxScrollView(context woxwidget.StateContext, props ScrollViewProps, s
 		viewportKey = "wox-scroll-viewport"
 	}
 	scroll := woxwidget.ScrollView{
-		EdgeFade: props.EdgeFade,
-		Width:    props.ContentViewportWidth(), Height: props.Height, Horizontal: props.Horizontal, MapVerticalWheel: props.Horizontal && !props.PreserveVerticalWheel,
+		EdgeFade: props.EdgeFade, EdgeBlur: props.EdgeBlur,
+		Width: props.ContentViewportWidth(), Height: props.Height, Horizontal: props.Horizontal, MapVerticalWheel: props.Horizontal && !props.PreserveVerticalWheel,
 		StickToEnd: props.StickToEnd,
 		Offset:     offset, KeepVisible: props.KeepVisible, KeepVisibleKey: props.KeepVisibleKey, Child: props.Content,
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
-	"reflect"
 	"testing"
 	"wox/common"
 	"wox/plugin"
@@ -85,46 +84,14 @@ func TestFileSearchMoreResult(t *testing.T) {
 				items[i] = filesearch.SearchResult{Path: filepath.Join(t.TempDir(), name), Name: name, Score: int64(tc.count - i), IsContentMatch: tc.content}
 			}
 			results := search.materializeFileSearchResults(t.Context(), query, items, false, &fileSearchQueryDiagnostics{})
-			wantCount := tc.visible
-			if tc.more {
-				wantCount++
-			}
-			if len(results) != wantCount {
-				t.Fatalf("result count = %d, want %d", len(results), wantCount)
+			// Global search is capped without a trailing "search for more" row.
+			if len(results) != tc.visible {
+				t.Fatalf("result count = %d, want %d", len(results), tc.visible)
 			}
 			for i := 0; i < tc.visible; i++ {
 				if results[i].IdentityKey != items[i].Path {
 					t.Fatalf("file result %d was replaced by navigation", i)
 				}
-			}
-			if !tc.more {
-				return
-			}
-			more := results[len(results)-1]
-			if more.Title != fmt.Sprintf("Search for more “%s” in File Search", query.Search) || more.SubTitle != fmt.Sprintf("Showing the first %d results", tc.visible) {
-				t.Fatalf("more result text = %q / %q", more.Title, more.SubTitle)
-			}
-			if more.Group != results[0].Group || more.GroupScore != results[0].GroupScore || more.Score >= 0 {
-				t.Fatal("more result must sort below file hits in the same group")
-			}
-			if more.IdentityKey != "" || more.Preview.PreviewData != "" || more.DragData != nil {
-				t.Fatal("more result must not act as a file")
-			}
-			if len(more.Actions) != 1 || !more.Actions[0].PreventHideAfterAction {
-				t.Fatal("more result must keep Wox visible")
-			}
-			more.Actions[0].Action(t.Context(), plugin.ActionContext{})
-			trigger := tc.wantTrigger
-			if trigger == "" {
-				trigger = "f"
-			}
-			wantText := trigger + " "
-			if tc.command != "" {
-				wantText += tc.command + " "
-			}
-			wantText += query.Search
-			if api.query.QueryType != plugin.QueryTypeInput || api.query.QueryText != wantText || !api.query.QueryScope.IsEmpty() || !reflect.DeepEqual(api.query.QueryRefinements, query.Refinements) {
-				t.Fatalf("more result did not preserve the prefixed query: %+v", api.query)
 			}
 		})
 	}

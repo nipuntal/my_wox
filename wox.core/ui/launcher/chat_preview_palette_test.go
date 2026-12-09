@@ -697,9 +697,13 @@ func TestHistoryDrawerLeavesComposerKeysToTheEditor(t *testing.T) {
 			t.Fatalf("history drawer intercepted composer key %+v", event)
 		}
 	}
-	// Empty-submit validation proves Enter reached send rather than history activation.
-	if !app.chat.onChatPreviewKey(woxui.KeyEvent{Key: woxui.KeyEnter, Down: true}) || app.chat.chatPreview.error == "" {
-		t.Fatal("Enter did not reach composer submission")
+	// Enter sends on release. Model validation proves it reached send rather than history activation.
+	app.chat.chatPreview.editor.SetText("hello", false)
+	if !app.chat.onChatPreviewKey(woxui.KeyEvent{Key: woxui.KeyEnter, Down: true}) || !app.chat.chatPreview.enterHeld {
+		t.Fatal("Enter press did not reach the composer")
+	}
+	if !app.chat.onChatPreviewKey(woxui.KeyEvent{Key: woxui.KeyEnter}) || app.chat.chatPreview.error == "" {
+		t.Fatal("Enter release did not reach composer submission")
 	}
 }
 

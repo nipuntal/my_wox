@@ -85,7 +85,7 @@ func displayBackdropGroups(d *DisplayList) map[int]bool {
 			if len(stack) > 0 {
 				stack = stack[:len(stack)-1]
 			}
-		case displayCommandFloatingMaterial:
+		case displayCommandFloatingMaterial, displayCommandEdgeBlur:
 			if len(stack) > 0 && groups == nil {
 				groups = make(map[int]bool)
 			}

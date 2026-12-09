@@ -850,3 +850,9 @@ func refineWindowsModifierKey(key Key, vkCode uint32, scanCode uint32, flags uin
 		return key
 	}
 }
+
+// SendWinMaskKey taps the mask key so releasing a Win chord the caller consumed does not open
+// the Start menu.
+func SendWinMaskKey() {
+	C.woxKeyboardSendWinMaskKey()
+}

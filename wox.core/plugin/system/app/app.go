@@ -664,6 +664,15 @@ func (a *ApplicationPlugin) Query(ctx context.Context, query plugin.Query) plugi
 			}
 		}
 
+		if !isMatch && !isLaunchpadQuery {
+			// Typing slips ("chorme") still find the app, below every real match.
+			for _, candidate := range searchCandidates {
+				if typoMatch, _ := fuzzymatch.TypoMatchPrepared(candidate, query.Search); typoMatch {
+					isMatch, bestScore = true, 0
+					break
+				}
+			}
+		}
 		if !isMatch {
 			return
 		}
@@ -719,6 +728,11 @@ func (a *ApplicationPlugin) Query(ctx context.Context, query plugin.Query) plugi
 		a.advanceTrackedQuery(query.SessionId, query.Id)
 	}
 	results := make([]plugin.QueryResult, 0, len(selectedMatches))
+	// A shortened name is only used when no other listed app shortens to the same one.
+	cleanTitleCount := make(map[string]int, len(selectedMatches))
+	for _, match := range selectedMatches {
+		cleanTitleCount[strings.ToLower(cleanAppTitle(match.displayName))]++
+	}
 	for _, match := range selectedMatches {
 		resultBuildStart := time.Now()
 		var resultTrackStoreUs int64
@@ -737,10 +751,21 @@ func (a *ApplicationPlugin) Query(ctx context.Context, query plugin.Query) plugi
 		icon := a.getQueryResultIcon(entry.info, isLaunchpadQuery)
 		resultIconSelectUs := time.Since(iconSelectStart).Microseconds()
 		iconSelectUs += resultIconSelectUs
+		title, subtitle := match.displayName, match.displayPath
+		var matchTitles []string
+		if clean := cleanAppTitle(title); cleanTitleCount[strings.ToLower(clean)] == 1 && !isLaunchpadQuery {
+			if clean != title {
+				title, matchTitles = clean, []string{match.displayName}
+			}
+			if appInstalledInPlace(entry.info) {
+				subtitle = ""
+			}
+		}
 		result := plugin.QueryResult{
 			Id:          resultID,
-			Title:       match.displayName,
-			SubTitle:    match.displayPath,
+			Title:       title,
+			SubTitle:    subtitle,
+			MatchTitles: matchTitles,
 			IdentityKey: appResultIdentityKey(entry.info),
 			Icon:        icon,
 			Score:       match.score,
@@ -2245,6 +2270,11 @@ func (a *ApplicationPlugin) rebuildQueryEntries(ctx context.Context) {
 			continue
 		}
 		if isIgnoredApp(info, ignoredApps) {
+			continue
+		}
+		// Uninstallers, installers and readme shortcuts live beside apps in the Start Menu but
+		// are not apps; this also clears ones already in the index cache.
+		if isNotAnApp(info, displayName) {
 			continue
 		}
 		visibleApps = append(visibleApps, info)

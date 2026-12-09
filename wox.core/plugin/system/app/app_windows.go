@@ -159,54 +159,30 @@ func isWindowsSystem32Path(appPath string) bool {
 	return strings.HasPrefix(cleanPath, system32Path+"\\") || cleanPath == system32Path
 }
 
+// GetAppDirectories lists where installed apps are registered: the Start Menu (per user and
+// for all users) and the Desktop. Every installer, and every built-in tool worth launching
+// (Notepad, Paint, Remote Desktop, Registry Editor under Windows Tools), puts a shortcut there,
+// and Store apps come from the AppsFolder. Program Files, AppData and System32 are not swept for
+// executables: that found hundreds of helpers, services, crash reporters, updaters and
+// installers (an "installer.exe" in an app's updater folder carries the app's own name), which
+// buried the real apps. Apps without a shortcut can be added through user app directories.
 func (a *WindowsRetriever) GetAppDirectories(ctx context.Context) []appDirectory {
-	// get the start menu and program files directories for current user
 	usr, _ := user.Current()
 	return []appDirectory{
 		{
-			Path:           usr.HomeDir + "\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs",
+			Path:           filepath.Join(usr.HomeDir, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs"),
 			Recursive:      true,
 			RecursiveDepth: 2,
 			trackChanges:   true,
 		},
 		{
-			Path:           usr.HomeDir + "\\AppData\\Local\\Programs",
-			Recursive:      true,
-			RecursiveDepth: 3,
-			trackChanges:   true,
-		},
-		{
-			// Exclude Programs because it is tracked separately above with trackChanges support.
-			// Excluding it here avoids double-scanning the same executables during full indexing.
-			Path:              usr.HomeDir + "\\AppData\\Local",
-			RecursiveExcludes: []string{"Temp", "Programs"},
-			Recursive:         true,
-			RecursiveDepth:    4,
-		},
-		{
-			Path:           "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs",
+			Path:           filepath.Join(os.Getenv("ProgramData"), "Microsoft", "Windows", "Start Menu", "Programs"),
 			Recursive:      true,
 			RecursiveDepth: 2,
 			trackChanges:   true,
 		},
 		{
-			Path:           "C:\\Program Files",
-			Recursive:      true,
-			RecursiveDepth: 2,
-		},
-		{
-			Path:           "C:\\Program Files (x86)",
-			Recursive:      true,
-			RecursiveDepth: 2,
-		},
-		{
-			// Many built-in launchable tools like mstsc.exe only live in System32.
-			Path:           filepath.Join(getWindowsSystemRoot(), "System32"),
-			Recursive:      false,
-			RecursiveDepth: 0,
-		},
-		{
-			Path:           usr.HomeDir + "\\Desktop",
+			Path:           filepath.Join(usr.HomeDir, "Desktop"),
 			Recursive:      false,
 			RecursiveDepth: 0,
 			trackChanges:   true,
@@ -268,6 +244,10 @@ func (a *WindowsRetriever) parseShortcut(ctx context.Context, appPath string) (a
 	targetPath, resolveErr := a.resolveShortcutWithAPI(ctx, appPath)
 	if resolveErr != nil {
 		return appInfo{}, fmt.Errorf("failed to resolve shortcut %s: %v", appPath, resolveErr)
+	}
+	if shortcutTargetIsDocument(targetPath) {
+		// A readme, manual or licence linked from the Start Menu is not an app.
+		return appInfo{}, errSkipAppIndexing
 	}
 
 	icon := appIcon

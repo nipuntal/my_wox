@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1194,11 +1193,11 @@ func (c *FileSearchPlugin) materializeFileSearchResults(ctx context.Context, que
 	// os.Stat/icon setup can make the plugin itself look slow even when the
 	// indexed lookup has already finished.
 	buildStartedAt := util.GetSystemTimestamp()
-	hasMore := false
+	// Global search shows a few files that clearly match, and nothing more; the files mode
+	// (Win+1) owns the full list.
 	if query.IsGlobalQuery() {
-		limit := c.getConfiguredGlobalResultLimit(ctx)
-		hasMore = len(results) > limit
-		if hasMore {
+		results = globalFileSearchResults(query.Search, results)
+		if limit := c.getConfiguredGlobalResultLimit(ctx); len(results) > limit {
 			results = results[:limit]
 		}
 	}
@@ -1238,48 +1237,8 @@ func (c *FileSearchPlugin) materializeFileSearchResults(ctx context.Context, que
 		}
 		queryResults = append(queryResults, queryResult)
 	}
-	if hasMore {
-		for _, keyword := range c.api.GetTriggerKeywords(ctx, plugin.GetTriggerKeywordsOption{}).TriggerKeywords {
-			if keyword == "" || keyword == "*" {
-				continue
-			}
-			queryResults = append(queryResults, c.buildFileSearchMoreResult(ctx, query, len(results), keyword))
-			break
-		}
-	}
 	diagnostics.buildElapsedMs = util.GetSystemTimestamp() - buildStartedAt
 	return queryResults
-}
-
-// buildFileSearchMoreResult continues the search through the plugin's configured trigger.
-func (c *FileSearchPlugin) buildFileSearchMoreResult(ctx context.Context, query plugin.Query, visibleCount int, triggerKeyword string) plugin.QueryResult {
-	group, groupScore := fileSearchResultGroup(query)
-	return plugin.QueryResult{
-		Title:      fmt.Sprintf(c.api.GetTranslation(ctx, "plugin_file_search_more"), query.Search),
-		SubTitle:   fmt.Sprintf(c.api.GetTranslation(ctx, "plugin_file_search_more_subtitle"), visibleCount),
-		Icon:       icons.Get(icons.ActionSearch),
-		Group:      group,
-		GroupScore: groupScore,
-		// Keep this navigation row below file hits even after ordinary usage boosts.
-		Score: math.MinInt32,
-		Actions: []plugin.QueryResultAction{{
-			Name:                   "i18n:plugin_file_search_more_action",
-			Icon:                   icons.Get(icons.ActionSearch),
-			PreventHideAfterAction: true,
-			Action: func(ctx context.Context, _ plugin.ActionContext) {
-				queryText := triggerKeyword + " "
-				if query.Command != "" {
-					queryText += query.Command + " "
-				}
-				queryText += query.Search
-				c.api.ChangeQuery(ctx, common.PlainQuery{
-					QueryType:        plugin.QueryTypeInput,
-					QueryText:        queryText,
-					QueryRefinements: query.Refinements,
-				})
-			},
-		}},
-	}
 }
 
 // fileSearchResultGroup keeps global-search file hits in their own section so
@@ -2880,4 +2839,28 @@ func isFileAccessPermissionError(message string) bool {
 	}
 
 	return strings.Contains(message, "operation not permitted") || strings.Contains(message, "permission denied")
+}
+
+// globalAppPlumbing are file types that are apps or their wiring. The app index lists the
+// installed app itself under its proper name; copies of its executable or shortcut found on
+// disk only push it down the list.
+var globalAppPlumbing = map[string]bool{".exe": true, ".lnk": true, ".url": true, ".dll": true, ".msi": true, ".sys": true, ".appref-ms": true}
+
+// globalFileSearchResults keeps the files worth showing next to apps in global search: no app
+// plumbing, and names that actually match what was typed rather than loose fuzzy hits.
+func globalFileSearchResults(search string, results []filesearch.SearchResult) []filesearch.SearchResult {
+	// File search syntax (ext:go, "exact phrase", wildcards) asks for files on purpose.
+	explicit := strings.ContainsAny(search, `:"*?`)
+	kept := results[:0:0]
+	for _, item := range results {
+		extension := strings.ToLower(filepath.Ext(item.Name))
+		if !item.IsDir && globalAppPlumbing[extension] {
+			continue
+		}
+		if !explicit && !item.IsContentMatch && !plugin.IsStrongTitleMatch(search, strings.TrimSuffix(item.Name, filepath.Ext(item.Name))) && !plugin.IsStrongTitleMatch(search, item.Name) {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	return kept
 }

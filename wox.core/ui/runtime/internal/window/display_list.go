@@ -311,7 +311,7 @@ func displayCommandsEqual(left, right displayCommand) bool {
 			return false
 		}
 	}
-	return imagesRenderEqual(left.image, right.image)
+	return left.blurTop == right.blurTop && imagesRenderEqual(left.image, right.image) && liquidGlassFieldsEqual(left.glass, right.glass)
 }
 
 // displayListRectsEqual ignores sub-pixel float32 drift that cannot affect rendered output.
@@ -350,6 +350,8 @@ const (
 	displayCommandEndEdgeFade
 	displayCommandBeginOpacity
 	displayCommandEndOpacity
+	displayCommandLiquidGlassField
+	displayCommandEdgeBlur
 )
 
 type displayCommand struct {
@@ -373,6 +375,9 @@ type displayCommand struct {
 	image        *Image
 	rotation     float32
 	points       []Point
+	glass        *LiquidGlassField
+	// blurTop says which side of an edge blur strip is the edge (true: its top).
+	blurTop bool
 }
 
 // FloatingMaterial paints a floating surface's backdrop, tint, and edge in display-list

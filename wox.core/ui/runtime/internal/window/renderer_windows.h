@@ -19,9 +19,11 @@ int32_t wox_renderer_visibility_prepare(WoxRenderer *renderer, float center_x, f
 int32_t wox_renderer_visibility_animate(WoxRenderer *renderer, int32_t entering, float center_x, float center_y, float blur_scale, float start_offset, float *duration);
 int32_t wox_renderer_visibility_settle(WoxRenderer *renderer);
 int32_t wox_renderer_liquid_glass(WoxRenderer *renderer, float x, float y, float width, float height, float radius, float strength, float frost_sigma, float brightness, float saturation, uint8_t tint_red, uint8_t tint_green, uint8_t tint_blue, uint8_t tint_alpha, uint8_t edge_red, uint8_t edge_green, uint8_t edge_blue, uint8_t edge_alpha);
+int32_t wox_renderer_liquid_glass_field(WoxRenderer *renderer, const float *shapes, int32_t count, float blend, float strength, float frost_sigma, float brightness, float saturation, uint8_t tint_red, uint8_t tint_green, uint8_t tint_blue, uint8_t tint_alpha, uint8_t rim_red, uint8_t rim_green, uint8_t rim_blue, uint8_t rim_alpha, float shadow_offset, float shadow_blur, float shadow_opacity, float glow);
 int32_t wox_renderer_liquid_glass_poll(WoxRenderer *renderer, int32_t *x, int32_t *y, int32_t *width, int32_t *height);
 void wox_renderer_liquid_glass_suspend(WoxRenderer *renderer);
 int32_t wox_renderer_test_liquid_glass_backdrop(WoxRenderer *renderer, const uint8_t *bgra, uint32_t width, uint32_t height, int32_t client_x, int32_t client_y);
+int32_t wox_renderer_test_liquid_glass_field(const uint8_t *backdrop, int32_t backdrop_width, int32_t backdrop_height, int32_t backdrop_x, int32_t backdrop_y, uint8_t *pixels, int32_t width, int32_t height, float scale, const float *shapes, int32_t count, float blend, float strength, float frost_sigma, uint8_t tint_red, uint8_t tint_green, uint8_t tint_blue, uint8_t tint_alpha, float shadow_offset, float shadow_blur, float shadow_opacity, float glow);
 int32_t wox_renderer_test_liquid_glass(const uint8_t *backdrop, int32_t backdrop_width, int32_t backdrop_height, int32_t backdrop_x, int32_t backdrop_y, uint8_t *pixels, int32_t width, int32_t height, float scale, float x, float y, float glass_width, float glass_height, float radius, float strength, float frost_sigma, uint8_t tint_alpha);
 
 // WoxRendererGpuMemory carries what the graphics driver attributes to this process, already split
@@ -58,6 +60,7 @@ int32_t wox_renderer_draw_text(WoxRenderer *renderer, const char *text, float x,
 int32_t wox_renderer_draw_text_utf8(WoxRenderer *renderer, const char *text, int32_t text_len, float x, float y, float width, float height, float font_size, uint8_t font_weight, uint8_t font_family, uint8_t italic, uint8_t red, uint8_t green, uint8_t blue, uint8_t alpha);
 int32_t wox_renderer_draw_image(WoxRenderer *renderer, uint64_t image_id, const uint8_t *pixels, uint32_t image_width, uint32_t image_height, uint32_t row_stride, uint8_t pixel_format, float x, float y, float width, float height, float rotation_radians, float corner_radius, float source_x, float source_y, float source_width, float source_height);
 int32_t wox_renderer_floating_material(WoxRenderer *renderer, float x, float y, float width, float height, float radius, float blur_sigma, float blur_margin, float brightness, float saturation, uint8_t tint_red, uint8_t tint_green, uint8_t tint_blue, uint8_t tint_alpha, uint8_t edge_red, uint8_t edge_green, uint8_t edge_blue, uint8_t edge_alpha);
+int32_t wox_renderer_edge_blur(WoxRenderer *renderer, float x, float y, float width, float height, float sigma, int32_t edge_at_top);
 int32_t wox_renderer_begin_embedded_surface_overlay(WoxRenderer *renderer);
 int32_t wox_renderer_create_webview_visual(WoxRenderer *renderer, void **visual, void **root_visual_target);
 int32_t wox_renderer_set_webview_visual_bounds(WoxRenderer *renderer, void *visual, float x, float y, float width, float height, float corner_radius);

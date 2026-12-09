@@ -23,6 +23,17 @@ func (d *DisplayList) TransformScene(scale float32, offset Point) {
 			}
 			command.points = points
 		}
+		if command.glass != nil {
+			glass := *command.glass
+			glass.Shapes = make([]LiquidGlassShape, len(command.glass.Shapes))
+			for i, shape := range command.glass.Shapes {
+				glass.Shapes[i] = LiquidGlassShape{Rect: transform(shape.Rect), Radius: shape.Radius * scale}
+			}
+			glass.Blend *= scale
+			glass.ShadowOffset *= scale
+			glass.ShadowBlur *= scale
+			command.glass = &glass
+		}
 	}
 	if d.damage.Width > 0 {
 		d.damage = transform(d.damage)

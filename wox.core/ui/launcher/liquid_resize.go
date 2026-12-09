@@ -48,6 +48,123 @@ type liquidResizeState struct {
 	// Per-build motion effects, set while the launcher is built at the spring's height.
 	squeeze  float32
 	edgeFade float32
+
+	// Split layout (see liquidSplitActive): the drop simulation of the results panel, the
+	// generation it was started for, and the per-build pose read by buildLauncherAt.
+	drop           liquidDrop
+	dropGeneration uint64
+	dropStarted    bool
+	// revealed marks a generation started by showing the launcher, which drips the panel in.
+	revealed bool
+	split    *liquidSplitPose
+	// margins is the transparent margin included in the window's current bounds.
+	margins woxwidget.Insets
+}
+
+// liquidSplitPose is what one build of the split launcher lays out.
+type liquidSplitPose struct {
+	margins     woxwidget.Insets
+	pillHeight  float32
+	panelHeight float32 // layout height of the panel's sections
+	drop        *liquidDrop
+}
+
+// Split layout geometry, in logical px.
+// The margin holds the rim's glow, the springs' overshoot and the whole drop shadow: the shadow
+// reaches offset + 1.2 * blur + 4 = 38px below the glass, and a margin smaller than that cuts its
+// soft edge off in a straight line that reads as the panel itself ending abruptly.
+var liquidWindowMargins = woxwidget.Insets{Left: 36, Top: 20, Right: 36, Bottom: 56}
+
+// Scroll edges on the glass panel: rows passing under the top or bottom edge fade out over this
+// distance and blur progressively toward the edge (logical px).
+const (
+	liquidScrollEdgeFade = float32(28)
+	liquidScrollEdgeBlur = float32(5)
+)
+
+// The glass's drop shadow (see liquidWindowMargins for the room it needs).
+const (
+	liquidShadowOffset = float32(8)
+	liquidShadowBlur   = float32(22)
+)
+
+const (
+	liquidPanelGap = float32(14)
+	// liquidBlend is the reach of the liquid bridge between the bodies. With the cubic smooth
+	// union the neck between two facing edges breaks at a third of it, so the resting gap must
+	// be wider than that for the bodies to separate.
+	liquidBlend = float32(26)
+	// The mode buttons beside the pill: round, as tall as the pill, a little further apart than
+	// the bridge reaches so they lean towards the pill without fusing.
+	liquidButtonCount   = 2
+	liquidButtonSpacing = float32(10)
+	// liquidMinPanelLayout keeps the panel's sections laid out at a usable height while the
+	// newborn drop is still tiny; the body clips them.
+	liquidMinPanelLayout = float32(96)
+)
+
+// liquidSplitActive reports whether the launcher is drawn as a separate query pill and results
+// panel of liquid glass: a liquid glass theme with the query box on top and no fullscreen view.
+func (a *App) liquidSplitActive() bool {
+	material := a.appearance.palette.appMaterial
+	return material != nil && material.LiquidGlass > 0 && !a.show.QueryBoxAtBottom && !a.show.HideQueryBox &&
+		!a.chat.chatFullscreen && !a.terminal.terminalFullscreen && !a.webView.webViewFullscreen
+}
+
+// liquidPillWidth is the pill's width once the mode buttons have their room.
+func liquidPillWidth(columnWidth, pillHeight float32) float32 {
+	return max(columnWidth/2, columnWidth-liquidButtonCount*(pillHeight+liquidButtonSpacing))
+}
+
+// liquidStripMargins converts window bounds to the glass column inside the transparent margin.
+func liquidStripMargins(bounds woxui.Rect, margins woxwidget.Insets) woxui.Rect {
+	return woxui.Rect{X: bounds.X + margins.Left, Y: bounds.Y + margins.Top, Width: bounds.Width - margins.Left - margins.Right, Height: bounds.Height - margins.Top - margins.Bottom}
+}
+
+// buildLiquidSplit runs the drop simulation on the frame clock and builds the split launcher at
+// its current pose. windowTarget is the window height the layout is heading for.
+func (a *App) buildLiquidSplit(frame woxui.FrameInfo, windowTarget float32) woxwidget.Widget {
+	margins := liquidWindowMargins
+	density := a.appearance.densityMetrics.normalized()
+	pillHeight := density.queryBoxHeightForText(a.querySession.editor.State().Text, a.queryLineHeight(density))
+	panelRest := windowTarget - margins.Top - margins.Bottom - pillHeight - liquidPanelGap
+	goal := liquidDropGoal{
+		open: panelRest > 1, height: max(0, panelRest), width: frame.Size.Width - margins.Left - margins.Right,
+		pillHeight: pillHeight, gap: liquidPanelGap, bridge: liquidBlend / 3,
+	}
+	drop := &a.liquid.drop
+	switch {
+	case !a.liquid.dropStarted || a.liquid.dropGeneration != a.liquid.generation:
+		// A fresh show drips the panel out of the pill; other restarts (width) just place it.
+		showing := a.liquid.revealed
+		*drop = newLiquidDrop()
+		closed := goal
+		closed.open = false
+		drop.snapTo(closed)
+		if showing {
+			drop.setGoal(goal)
+		} else {
+			drop.snapTo(goal)
+		}
+		a.liquid.dropStarted, a.liquid.dropGeneration = true, a.liquid.generation
+	case goal != drop.goal:
+		drop.setGoal(goal)
+	}
+	return woxwidget.TimelineAnimation{
+		Key: liquidSurfaceKey, PlaybackID: fmt.Sprintf("drop-%d", a.liquid.generation), Paused: drop.atRest(),
+		Builder: func(elapsed time.Duration) woxwidget.Widget {
+			drop.advance(elapsed)
+			layoutHeight := float32(0)
+			if goal.open || drop.visible() {
+				layoutHeight = max(drop.height.value, min(goal.height, liquidMinPanelLayout))
+			}
+			a.liquid.split = &liquidSplitPose{margins: margins, pillHeight: pillHeight, panelHeight: layoutHeight, drop: drop}
+			a.liquid.edgeFade = min(liquidMaxEdgeFade, float32(math.Abs(float64(drop.height.velocity)))*liquidFadePerVelocity)
+			launcher := a.buildLauncherAt(frame)
+			a.liquid.split, a.liquid.edgeFade = nil, 0
+			return woxwidget.Stack{Width: frame.Size.Width, Height: frame.Size.Height, Children: []woxwidget.StackChild{{Child: launcher}}}
+		},
+	}
 }
 
 // liquidResizeSupported keeps the flow to top-anchored launchers; a bottom-anchored query box
@@ -62,12 +179,16 @@ func (a *App) buildLauncher(frame woxui.FrameInfo) woxwidget.Widget {
 		return a.buildLauncherAt(frame)
 	}
 	if a.visible != a.liquid.lastVisible || frame.Size.Width != a.liquid.lastWidth {
+		a.liquid.revealed = a.visible && !a.liquid.lastVisible
 		a.liquid.generation++
 		a.liquid.lastVisible, a.liquid.lastWidth = a.visible, frame.Size.Width
 	}
 	target := frame.Size.Height
 	if a.liquid.surfaceTarget > 0 {
 		target = min(target, a.liquid.surfaceTarget)
+	}
+	if a.liquidSplitActive() {
+		return a.buildLiquidSplit(frame, target)
 	}
 	return woxwidget.AnimatedFloat{
 		Key: woxwidget.Key(fmt.Sprintf("%s-%d", liquidSurfaceKey, a.liquid.generation)), Target: target,
@@ -123,14 +244,23 @@ func (a *App) liquidApplyBounds(params showAppParams, current, target woxui.Rect
 
 // scheduleLiquidSettle trims the window to the surface once the spring has come to rest.
 func (a *App) scheduleLiquidSettle(target woxui.Rect, display screen.Display) {
+	a.scheduleLiquidSettleAfter(target, display, liquidSettleDelay)
+}
+
+func (a *App) scheduleLiquidSettleAfter(target woxui.Rect, display screen.Display, delay time.Duration) {
 	if a.liquid.settleTimer != nil {
 		a.liquid.settleTimer.Stop()
 	}
 	a.liquid.settleSeq++
 	seq := a.liquid.settleSeq
-	a.liquid.settleTimer = time.AfterFunc(liquidSettleDelay, func() {
+	a.liquid.settleTimer = time.AfterFunc(delay, func() {
 		_ = a.runOnUI("settle liquid launcher resize", func() {
 			if seq != a.liquid.settleSeq {
+				return
+			}
+			if a.liquidSplitActive() && !a.liquid.drop.atRest() {
+				// The drop is still moving through the area the trim would cut; look again shortly.
+				a.scheduleLiquidSettleAfter(target, display, 60*time.Millisecond)
 				return
 			}
 			a.liquid.settleTimer = nil
@@ -151,4 +281,10 @@ func (a *App) cancelLiquidResize() {
 	}
 	a.liquid.settleSeq++
 	a.liquid.surfaceTarget = 0
+}
+
+// effectiveShow is the show configuration the layout follows. The liquid glass panel keeps its
+// toolbar, drawn flat as the panel's last row (see LauncherToolbarProps.Plain).
+func (a *App) effectiveShow() showAppParams {
+	return a.show
 }

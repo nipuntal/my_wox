@@ -3047,6 +3047,7 @@
   "plugin_ai_chat_enable_fallback_search_tooltip": "有効にすると、デバウンスされていないプラグインが結果を返さない場合に、Wox は '<query>について AI チャットを使用' をフォールバックとして返すことができます。デバウンスされたプラグインは待機されないため、遅れて結果が表示される場合があります",
   "plugin_app_open_failed_description": "開けませんでした : %s",
   "plugin_ai_chat_fallback_search_chat_for": "%s について AI チャットを使用",
+  "plugin_ai_chat_fallback_ask_claude": "Claude に質問: %s",
   "plugin_ai_chat_start_chat": "チャットを開始",
   "plugin_ai_chat_selection_quote": "AI チャットに質問",
   "plugin_ai_chat_selection_quote_action": "質問",

@@ -3046,6 +3046,7 @@
   "plugin_ai_chat_enable_fallback_search_tooltip": "활성화하면 디바운스되지 않은 플러그인이 아직 결과를 반환하지 않을 때 Wox가 대체 결과로 'AI 채팅에 <query> 물어보기'를 반환할 수 있습니다. 디바운스된 플러그인은 기다리지 않으므로 늦은 결과가 나중에 표시될 수 있습니다",
   "plugin_app_open_failed_description": "열지 못했습니다: %s",
   "plugin_ai_chat_fallback_search_chat_for": "AI 채팅에 '%s' 물어보기",
+  "plugin_ai_chat_fallback_ask_claude": "Claude에게 질문: %s",
   "plugin_ai_chat_start_chat": "채팅 시작",
   "plugin_ai_chat_selection_quote": "AI 채팅에 질문",
   "plugin_ai_chat_selection_quote_action": "질문",

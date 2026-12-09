@@ -34,6 +34,9 @@ func (a LauncherToolbarAction) Equal(other LauncherToolbarAction) bool {
 
 // LauncherToolbarProps contains the launcher status and available result actions.
 type LauncherToolbarProps struct {
+	// Plain draws the toolbar as the last row of the panel it sits in: no backdrop of its own,
+	// just a hairline above it. The liquid glass launcher uses it so the panel reads as one piece.
+	Plain              bool
 	Width              float32
 	Height             float32
 	Padding            woxwidget.Insets
@@ -61,7 +64,7 @@ type LauncherToolbarProps struct {
 
 // Equal compares every render dependency for the launcher toolbar section.
 func (p LauncherToolbarProps) Equal(other LauncherToolbarProps) bool {
-	if p.Width != other.Width || p.Height != other.Height || p.Padding != other.Padding || p.Theme != other.Theme || p.Window != other.Window || p.DensityScale != other.DensityScale || p.Label != other.Label || p.Icon != other.Icon || p.Progress != other.Progress || p.HasProgress != other.HasProgress || p.Indeterminate != other.Indeterminate || len(p.Actions) != len(other.Actions) || p.StatusInteractive != other.StatusInteractive || p.StatusActive != other.StatusActive || len(p.StatusHotkeyLabels) != len(other.StatusHotkeyLabels) || p.MenuVisible != other.MenuVisible || p.MenuActive != other.MenuActive || p.MenuLabel != other.MenuLabel || p.MenuIcon != other.MenuIcon {
+	if p.Plain != other.Plain || p.Width != other.Width || p.Height != other.Height || p.Padding != other.Padding || p.Theme != other.Theme || p.Window != other.Window || p.DensityScale != other.DensityScale || p.Label != other.Label || p.Icon != other.Icon || p.Progress != other.Progress || p.HasProgress != other.HasProgress || p.Indeterminate != other.Indeterminate || len(p.Actions) != len(other.Actions) || p.StatusInteractive != other.StatusInteractive || p.StatusActive != other.StatusActive || len(p.StatusHotkeyLabels) != len(other.StatusHotkeyLabels) || p.MenuVisible != other.MenuVisible || p.MenuActive != other.MenuActive || p.MenuLabel != other.MenuLabel || p.MenuIcon != other.MenuIcon {
 		return false
 	}
 	for index := range p.StatusHotkeyLabels {
@@ -174,7 +177,10 @@ func LauncherToolbarView(props LauncherToolbarProps) woxwidget.Widget {
 		}}},
 	}
 	var surface woxwidget.Widget = body
-	if radius := min(max(0, props.Theme.AppContentBorderRadius), min(props.Width/2, props.Height)); radius > 0 {
+	if props.Plain {
+		body.Color, body.Floating, body.Material, body.Surface = woxui.Color{}, false, nil, nil
+		surface = body
+	} else if radius := min(max(0, props.Theme.AppContentBorderRadius), min(props.Width/2, props.Height)); radius > 0 {
 		// Keep both material and texture on the rounded layer; a texture on body would cover the bottom corners.
 		body.Color, body.Floating, body.Surface = woxui.Color{}, false, nil
 		surface = woxwidget.Clip{Width: props.Width, Height: props.Height, Child: woxwidget.Stack{Width: props.Width, Height: props.Height, Children: []woxwidget.StackChild{
@@ -186,8 +192,14 @@ func LauncherToolbarView(props LauncherToolbarProps) woxwidget.Widget {
 		// Block result hit targets throughout the glass, including blank gutters.
 		{Child: woxwidget.Semantics{AutomationID: "launcher.toolbar", Role: woxui.AccessibilityRoleGroup, Label: "Toolbar", Child: woxwidget.Gesture{ID: "launcher-toolbar-shield", OnTap: func() {}, OnSecondaryTapDown: func(woxui.Point) {}, OnHover: func(bool) {}, OnPointer: func(woxui.PointerEvent) bool { return true }, OnScroll: func(woxui.Point) {}, Child: woxwidget.Container{Width: props.Width, Height: props.Height}}}},
 		{Child: surface},
-		{Child: woxwidget.Painter{Width: props.Width, Height: min(props.Height, max(float32(0), props.Theme.ToolbarBorderWidth)), Paint: func(displayList *woxui.DisplayList, bounds woxui.Rect) {
-			if props.Theme.ToolbarBorderWidth > 0 {
+		{Child: woxwidget.Painter{Width: props.Width, Height: launcherToolbarDividerHeight(props), Paint: func(displayList *woxui.DisplayList, bounds woxui.Rect) {
+			switch {
+			case props.Plain:
+				// A hairline inset like the result rows, so it divides without boxing the row in.
+				hairline := props.Theme.ToolbarText
+				hairline.A = 0x22
+				displayList.FillRect(woxui.Rect{X: bounds.X + props.Padding.Left, Y: bounds.Y, Width: max(0, bounds.Width-props.Padding.Left-props.Padding.Right), Height: 1}, hairline)
+			case props.Theme.ToolbarBorderWidth > 0:
 				displayList.FillRect(bounds, props.Theme.ToolbarBorder)
 			}
 		}}},
@@ -489,4 +501,12 @@ func fitLauncherToolbarActions(measured []measuredLauncherToolbarAction, gap, av
 		appendIfFits(*more)
 	}
 	return shown, used
+}
+
+// launcherToolbarDividerHeight is the hairline of a plain toolbar, or the theme's border.
+func launcherToolbarDividerHeight(props LauncherToolbarProps) float32 {
+	if props.Plain {
+		return min(props.Height, 1)
+	}
+	return min(props.Height, max(float32(0), props.Theme.ToolbarBorderWidth))
 }

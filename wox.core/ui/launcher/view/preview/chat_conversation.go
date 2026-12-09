@@ -54,7 +54,7 @@ func prepareChatConversation(props ChatConversationProps) ChatPreviewProps {
 		}
 	}
 	p.Input.Width = width
-	p.Input.Height = chatComposerHeightForAttachments(p.Input.Attachments, chatComposerVisibleLines(p.Input.Editing.Text, width, p.Input.Window, p.Input.RichRuns, p.Input.DensityScale), p.Input.DensityScale) + ChatProjectToolbarExtra(p.Input, width)
+	p.Input.Height = chatComposerHeightForAttachments(p.Input.Attachments, chatComposerVisibleLines(p.Input.Editing.Text, width, p.Input.Window, p.Input.RichRuns, p.Input.DensityScale), p.Input.DensityScale)
 	height := max(float32(0), p.Height-14-p.Input.Height)
 	if p.Header != nil {
 		height -= p.Header.Height

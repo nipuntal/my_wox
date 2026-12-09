@@ -11,7 +11,6 @@ import (
 	"wox/network"
 	"wox/plugin"
 	appplugin "wox/plugin/system/app"
-	"wox/setting"
 	"wox/ui/contract"
 	"wox/util/diagnostic"
 )
@@ -194,8 +193,7 @@ func (s *CoreServices) CloneAISkills(ctx context.Context, sessionID string, sour
 // getAIModels resolves configured providers while tolerating one provider failure.
 func getAIModels(ctx context.Context) []common.Model {
 	results := make([]common.Model, 0)
-	woxSetting := setting.GetSettingManager().GetWoxSetting(ctx)
-	for _, providerSetting := range woxSetting.AIProviders.Get() {
+	for _, providerSetting := range ai.EffectiveProvidersFor(ctx) {
 		provider, err := ai.NewProvider(ctx, providerSetting)
 		if err != nil {
 			logger.Error(ctx, "failed to create AI provider: "+diagnostic.ErrorKind(err))

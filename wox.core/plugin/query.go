@@ -316,6 +316,9 @@ type QueryResult struct {
 	// RankAboveUsage keeps a system-plugin navigation row ahead of action history.
 	// A query pin still ranks higher. json:"-" keeps it off the plugin SDK wire format.
 	RankAboveUsage bool `json:"-"`
+	// MatchTitles are further names global ranking matches the query against, such as an app's
+	// full name when its Title is shortened for display. json:"-" keeps it off the SDK wire.
+	MatchTitles []string `json:"-"`
 	// IdentityKey optionally identifies one durable item or command, independent of its displayed text.
 	// Omit it for placeholders, prompts, and transient states without a durable identity.
 	// Usage history, MRU restore, and query pins use it; MRU HashBy also accepts the older "scoreKey".

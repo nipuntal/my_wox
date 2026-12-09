@@ -93,28 +93,30 @@ type LauncherResultItem struct {
 // Height and ContentHeight exclude the fixed vertical ContainerPadding; the view
 // adds that padding outside the scroll surface. All dimensions are logical units.
 type LauncherResultsProps struct {
-	Width             float32
-	Height            float32
-	UnderlayHeight    float32
-	ContentHeight     float32
-	Offset            float32
-	StartIndex        int
-	StartOffset       float32
-	RowHeight         float32
-	GroupRowHeight    float32
-	RowGap            float32
-	ContainerPadding  woxwidget.Insets
-	ItemPadding       woxwidget.Insets
-	ItemRadius        float32
-	TailColor         woxui.Color
-	SelectedTailColor woxui.Color
-	Theme             woxcomponent.Theme
-	DensityScale      float32
-	Window            *woxui.Window
-	Complete          bool
-	ScrollDetached    bool
-	Items             []LauncherResultItem
-	OnScroll          func(float32) `boundary:"stable"`
+	// EdgeFade and EdgeBlur soften rows scrolling under the list's top and bottom edges.
+	EdgeFade, EdgeBlur float32
+	Width              float32
+	Height             float32
+	UnderlayHeight     float32
+	ContentHeight      float32
+	Offset             float32
+	StartIndex         int
+	StartOffset        float32
+	RowHeight          float32
+	GroupRowHeight     float32
+	RowGap             float32
+	ContainerPadding   woxwidget.Insets
+	ItemPadding        woxwidget.Insets
+	ItemRadius         float32
+	TailColor          woxui.Color
+	SelectedTailColor  woxui.Color
+	Theme              woxcomponent.Theme
+	DensityScale       float32
+	Window             *woxui.Window
+	Complete           bool
+	ScrollDetached     bool
+	Items              []LauncherResultItem
+	OnScroll           func(float32) `boundary:"stable"`
 }
 
 type launcherResultRowProps struct {
@@ -371,6 +373,7 @@ func LauncherResultsView(props LauncherResultsProps) woxwidget.Widget {
 			Child: woxcomponent.WoxScrollView(woxcomponent.ScrollViewProps{
 				Key: "launcher-result-scroll", Content: content, Width: props.Width, Height: props.Height, UnderlayHeight: props.UnderlayHeight + props.ContainerPadding.Bottom, ContentHeight: props.ContentHeight, Offset: props.Offset,
 				Theme: props.Theme.Controls, ThumbColor: props.Theme.ResultTitle, OnScroll: props.OnScroll,
+				EdgeFade: props.EdgeFade, EdgeBlur: props.EdgeBlur,
 			}),
 		},
 	})

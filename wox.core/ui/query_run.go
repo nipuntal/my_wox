@@ -154,7 +154,7 @@ func (r *queryRun) waitForResults(execution plugin.QueryExecution) {
 			fallbackDeadline = nil
 			// A ready response may race the timer; accept it before deciding to show fallback.
 			r.drainPendingResults(execution.Results)
-			if r.totalResultCount == 0 && !r.fallbackHandled {
+			if (r.totalResultCount == 0 || plugin.IsNaturalLanguageQuery(r.query.Search)) && !r.fallbackHandled {
 				r.showFallbackResults()
 				r.resultDebouncer.FlushNow(r.ctx, "fallback_deadline")
 			}
@@ -312,7 +312,9 @@ func (r *queryRun) showFallbackResults() {
 
 	// The deadline can show fallback while any plugin is still running. Keep the
 	// query open so later results are merged with these early best-effort options.
-	if r.fallbackHandled || r.totalResultCount > 0 {
+	// A sentence always gets the assistant and web search rows, ranked above whatever else
+	// happened to match its words (see plugin.IsNaturalLanguageQuery).
+	if r.fallbackHandled || r.totalResultCount > 0 && !plugin.IsNaturalLanguageQuery(r.query.Search) {
 		return
 	}
 	r.fallbackHandled = true

@@ -227,6 +227,12 @@ type chatPreviewState struct {
 	expandedRounds        map[string]bool
 	attachments           []common.AIChatAttachment
 	importing             bool
+	// enterHeld is true between Enter's press and release on a sendable message; the composer
+	// squeezes while it is held and the message is sent on release.
+	enterHeld bool
+	// justSent names the user message that was just sent, which rises from the composer.
+	justSent   string
+	justSentAt time.Time
 }
 
 type chatPreviewSnapshot struct {
@@ -274,6 +280,8 @@ type chatPreviewSnapshot struct {
 	expandedRounds        map[string]bool
 	attachments           []common.AIChatAttachment
 	importing             bool
+	enterHeld             bool
+	justSent              string
 }
 
 type chatCommandPaletteItem struct {
@@ -685,6 +693,11 @@ func snapshotChatPreviewLocked(state *chatPreviewState) *chatPreviewSnapshot {
 		expandedRounds:        make(map[string]bool, len(state.expandedRounds)),
 		attachments:           slices.Clone(state.attachments),
 		importing:             state.importing,
+		enterHeld:             state.enterHeld,
+	}
+	// The send animation plays once, right after sending.
+	if time.Since(state.justSentAt) < chatBubbleRiseWindow {
+		snapshot.justSent = state.justSent
 	}
 	for roundID, expanded := range state.expandedRounds {
 		snapshot.expandedRounds[roundID] = expanded
@@ -1970,7 +1983,7 @@ func (a *chatController) submitChatMessage(text string) bool {
 		return false
 	}
 	if strings.TrimSpace(state.chat.Model.Name) == "" {
-		state.error = "Select an AI model in Wox settings first."
+		state.error = "Choose a model first: type / to pick one."
 		a.invalidateChatSurfaces()
 		return false
 	}
@@ -2019,7 +2032,9 @@ func (a *chatController) submitChatMessage(text string) bool {
 		a.invalidateChatSurfaces()
 		return false
 	}
-	state.chat.Conversations = append(state.chat.Conversations, chatConversation{ID: newID(), Role: "user", Text: text, Attachments: slices.Clone(state.attachments), SkillRefs: skillRefs, Mentions: mentionRefs, Timestamp: now})
+	messageID := newID()
+	state.chat.Conversations = append(state.chat.Conversations, chatConversation{ID: messageID, Role: "user", Text: text, Attachments: slices.Clone(state.attachments), SkillRefs: skillRefs, Mentions: mentionRefs, Timestamp: now})
+	state.justSent, state.justSentAt = messageID, time.Now()
 	state.chat.UpdatedAt = now
 	state.attachments = nil
 	key, revision, chat := beginChatRequestLocked(state)
@@ -2184,6 +2199,9 @@ func (a *chatController) onDedicatedChatKey(event woxui.KeyEvent) bool {
 
 // handleChatKey shares conversation actions while keeping window dismissal local.
 func (a *chatController) handleChatKey(event woxui.KeyEvent, dedicated bool) bool {
+	if handled := a.handleChatEnterPress(event); handled {
+		return true
+	}
 	// Key releases must not repeat palette navigation, and composing keys belong to native text input.
 	if !event.Down || event.Composing {
 		return false
@@ -2572,4 +2590,36 @@ func (a *chatController) dismissChatAttachment(id string) {
 		state.attachments = slices.DeleteFunc(state.attachments, func(attachment common.AIChatAttachment) bool { return attachment.ID == id })
 	}
 	a.invalidateChatSurfaces()
+}
+
+// chatBubbleRiseWindow is how long after sending the new message may still play its entrance.
+const chatBubbleRiseWindow = 1500 * time.Millisecond
+
+// handleChatEnterPress sends with a physical press: Enter's press squeezes the composer and its
+// release sends the message, which springs the glass back out. Shift+Enter keeps inserting a
+// line, and Enter keeps its other meanings (pickers, questions, project editors).
+func (a *chatController) handleChatEnterPress(event woxui.KeyEvent) bool {
+	state := a.chatPreview
+	if event.Key != woxui.KeyEnter || event.Composing || state == nil {
+		return false
+	}
+	if !event.Down {
+		if !state.enterHeld {
+			return false
+		}
+		state.enterHeld = false
+		a.sendChatMessage()
+		a.invalidateChatSurfaces()
+		return true
+	}
+	sendable := state.active && state.question == nil && (state.panel == "" || state.panel == "history") &&
+		state.projects.Editor == nil && state.projects.DeleteID == "" && event.Modifiers&woxui.KeyModifierShift == 0
+	if !sendable {
+		return false
+	}
+	if !event.Repeat && !state.chat.IsStreaming && !state.sending && !state.importing && state.editor != nil && strings.TrimSpace(state.editor.State().Text) != "" {
+		state.enterHeld = true
+		a.invalidateChatSurfaces()
+	}
+	return true
 }

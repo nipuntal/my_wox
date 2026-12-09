@@ -3014,6 +3014,7 @@
   "plugin_ai_chat_enable_fallback_search_tooltip": "عند التفعيل، يمكن أن يعرض Wox الخيار «استخدم محادثة الذكاء الاصطناعي لـ <query>» كبديل عندما لا تعيد أي إضافة غير مؤجلة نتيجة بعد. لا يُنتظر الإضافات المؤجلة، لذلك قد تظهر نتائجها لاحقًا",
   "plugin_app_open_failed_description": "تعذّر الفتح: %s",
   "plugin_ai_chat_fallback_search_chat_for": "استخدم محادثة الذكاء الاصطناعي لـ %s",
+  "plugin_ai_chat_fallback_ask_claude": "اسأل Claude: %s",
   "plugin_ai_chat_start_chat": "بدء المحادثة",
   "plugin_ai_chat_selection_quote": "اسأل في محادثة الذكاء الاصطناعي",
   "plugin_ai_chat_selection_quote_action": "اسأل",

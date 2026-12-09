@@ -30,7 +30,8 @@ import (
 	"gorm.io/gorm"
 )
 
-var aiChatIcon = icons.Get(icons.PluginAIChat)
+// aiChatIcon is the Claude mark: Wox's AI chat talks to Claude by default.
+var aiChatIcon = icons.Get(icons.BrandClaude)
 
 // aiChatSettingKeyPrefix keys one plugin setting per chat (`chat:{id}`), mirroring Notes.
 // Independent keys let Cloud Sync merge chats edited on different devices and let the
@@ -267,7 +268,11 @@ func (r *AIChatPlugin) QueryFallback(ctx context.Context, query plugin.Query) []
 		return []plugin.QueryResult{}
 	}
 
-	fallbackSearchTitle := r.api.GetTranslation(ctx, "plugin_ai_chat_fallback_search_chat_for")
+	titleKey := "plugin_ai_chat_fallback_search_chat_for"
+	if r.GetDefaultModel(ctx).Provider == "claude-cli" {
+		titleKey = "plugin_ai_chat_fallback_ask_claude"
+	}
+	fallbackSearchTitle := r.api.GetTranslation(ctx, titleKey)
 	fallbackSearchTitle = strings.ReplaceAll(fallbackSearchTitle, "%s", query.RawQuery)
 
 	return []plugin.QueryResult{
@@ -336,6 +341,10 @@ func (r *AIChatPlugin) GetDefaultModel(ctx context.Context) common.Model {
 		}
 	}
 
+	// Nothing chosen yet: use Claude Code when it is installed (see ai.EffectiveProviders).
+	if model, ok := ai.DiscoveredDefaultModel(); ok {
+		return model
+	}
 	return common.Model{}
 }
 
@@ -376,7 +385,7 @@ func isAIModelProviderConfigured(ctx context.Context, model common.Model) bool {
 	if model.Name == "" || model.Provider == "" {
 		return false
 	}
-	for _, provider := range setting.GetSettingManager().GetWoxSetting(ctx).AIProviders.Get() {
+	for _, provider := range ai.EffectiveProvidersFor(ctx) {
 		if provider.Name == model.Provider && provider.Alias == model.ProviderAlias {
 			return true
 		}

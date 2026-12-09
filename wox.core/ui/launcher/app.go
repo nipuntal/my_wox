@@ -501,6 +501,10 @@ type App struct {
 	requestedWindowBounds woxui.Rect
 	// liquid drives the spring-animated surface height between window resizes.
 	liquid liquidResizeState
+	// modeKeys selects launcher modes with Win+1/Win+2 while the launcher shows.
+	modeKeys launcherModeKeys
+	// hiddenAt is when the launcher was last hidden; a long enough absence starts it fresh.
+	hiddenAt time.Time
 
 	visible             bool
 	cancelIdleImageTrim context.CancelFunc
@@ -686,6 +690,9 @@ func (a *App) start() error {
 	if err := a.reloadTranslations(); err != nil {
 		util.GetLogger().Warn(a.lifecycleCtx, "load Wox translations, using source labels: "+diagnostic.ErrorKind(err))
 	}
+	if a.isPrimary {
+		a.modeKeys.start(a.switchLauncherMode)
+	}
 
 	host := woxwidget.NewHost(a.buildLauncher)
 	var onPresented func(uint64, time.Time)
@@ -811,6 +818,9 @@ func (a *App) start() error {
 
 // Close releases the protocol connection after the final native window closes.
 func (a *App) Close() error {
+	if a.isPrimary {
+		a.modeKeys.stop()
+	}
 	if !a.isPrimary {
 		if err := a.chatWindow.closeChatWindow(); err != nil {
 			return err
@@ -867,6 +877,7 @@ func (a *App) showWindow(params showAppParams) error {
 		defer func() {
 			if showErr != nil {
 				a.visible = wasVisible
+				a.modeKeys.armed.Store(a.visible)
 			}
 		}()
 		a.show = params
@@ -887,6 +898,7 @@ func (a *App) showWindow(params showAppParams) error {
 		a.actions.clearActionPanelStateLocked()
 		a.forms.form = nil
 		a.visible = true
+		a.modeKeys.armed.Store(a.visible)
 		a.stopIdleImageTrim()
 		a.webView.keepQueryFocusOnWebViewActivate = true
 		a.previews.reconcileSelectedPreview()
@@ -1004,6 +1016,8 @@ func (a *App) hideWindow(notify bool) error {
 		a.forms.form = nil
 		a.quickSelect.stopQuickSelectLocked()
 		a.visible = false
+		a.hiddenAt = time.Now()
+		a.modeKeys.armed.Store(a.visible)
 		a.wakeMetrics.cancel(time.Time{})
 		a.bottomAnchorY = 0
 		a.glance.stopGlanceLocked(false)
@@ -1084,6 +1098,8 @@ func (a *App) captureLauncherOriginLocked() (setting.SavedWindowPosition, bool) 
 	if err != nil {
 		return setting.SavedWindowPosition{}, false
 	}
+	// Remember where the glass is, not the transparent margin around it.
+	bounds = liquidStripMargins(bounds, a.liquid.margins)
 	position := setting.SavedWindowPosition{X: roundLogicalCoordinate(bounds.X), Y: roundLogicalCoordinate(bounds.Y), Width: roundLogicalCoordinate(bounds.Width), Height: roundLogicalCoordinate(bounds.Height), Valid: true}
 	if displays, err := screen.ListDisplays(); err == nil {
 		if display, err := a.window.BoundsDisplay(bounds, true, displays); err == nil && display.ID != "" {
@@ -1123,6 +1139,11 @@ func saveLastWindowOrigin(position setting.SavedWindowPosition) error {
 func (a *App) onFocus(event woxui.FocusEvent) {
 	if event.Active {
 		a.releaseTrayQueryKeyboardGrab()
+		// Activation with nothing focused inside (a click on the glass, a re-show racing the
+		// previous app) would leave typing going nowhere; the query box is the default target.
+		if a.visible && a.host != nil && a.host.FocusedKey() == "" {
+			a.focusQueryBox()
+		}
 		a.notifyQueryBoxFocusOnWindowActivation()
 		return
 	}
@@ -1148,6 +1169,8 @@ func (a *App) onFocus(event woxui.FocusEvent) {
 		a.resultList.refinementPicker = refinementPicker{}
 		a.resultList.refinementFocusPending = ""
 		a.visible = false
+		a.hiddenAt = time.Now()
+		a.modeKeys.armed.Store(a.visible)
 		a.bottomAnchorY = 0
 		a.glance.stopGlanceLocked(false)
 	}
@@ -1349,11 +1372,33 @@ func (a *App) sendCurrentQueryForGeneration(queryID string, contextData common.C
 
 // applyLaunchModeOnShowLocked resets stale launcher state unless this show action carries an explicit query.
 func (a *App) applyLaunchModeOnShowLocked() bool {
+	// Coming back after a real break starts clean whatever the launch mode: the last query,
+	// mode and conversation view are forgotten. Shows that bring their own query keep it.
+	away := !a.hiddenAt.IsZero() && time.Since(a.hiddenAt) >= launcherForgetAfter
+	if away && !a.showBringsQueryLocked() {
+		if a.chat.chatFullscreen {
+			a.chat.exitChatMode()
+		}
+		a.resetQuery(newInputQuery(""))
+		return false
+	}
 	preserveQuery := a.shouldPreserveQueryOnShowLocked()
 	if a.show.LaunchMode == "fresh" && !preserveQuery {
 		a.resetQuery(newInputQuery(""))
 	}
 	return preserveQuery
+}
+
+// launcherForgetAfter is how long the launcher may stay hidden and still reopen where it was.
+const launcherForgetAfter = 10 * time.Second
+
+// showBringsQueryLocked reports a show that injects its own query (hotkey, selection, tray).
+func (a *App) showBringsQueryLocked() bool {
+	switch a.show.ShowSource {
+	case "query_hotkey", "selection", "tray_query", "quickjump", "deeplink":
+		return true
+	}
+	return false
 }
 
 // shouldPreserveQueryOnShowLocked mirrors Flutter's incoming-query preservation:
@@ -1527,7 +1572,7 @@ func (a *App) resultAreaHeightLocked(results []queryResult, layout queryLayout) 
 	}
 	paddingTop, paddingBottom := int(a.appearance.palette.resultContainerPadding.Top), int(a.appearance.palette.resultContainerPadding.Bottom)
 	if layout.GridLayout == nil && len(results) > 0 {
-		padding := launcherListPadding(a.appearance.palette, a.show)
+		padding := launcherListPadding(a.appearance.palette, a.effectiveShow())
 		paddingTop, paddingBottom = int(padding.Top), int(padding.Bottom)
 	}
 	density := a.appearance.densityMetrics.normalized()
@@ -1555,7 +1600,7 @@ func (a *App) applyWindowBoundsWithPlacement(useShowPosition bool) error {
 
 // applyWindowBoundsOnUI prevents an older hotkey layout from overwriting newer query results.
 func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
-	params := a.show
+	params := a.effectiveShow()
 	results := a.resultList.results
 	resultCount := len(results)
 	layout := a.previews.selectedPreviewLayout()
@@ -1605,6 +1650,10 @@ func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
 	resultPaddingBottom := int(palette.resultContainerPadding.Bottom)
 	queryBoxHeight := densityMetrics.queryBoxHeightForText(queryText, a.queryLineHeight(densityMetrics))
 	queryAreaHeight := int(queryBoxHeight + palette.appPadding.Top + palette.appPadding.Bottom)
+	if a.liquidSplitActive() {
+		// The query box is the pill itself: it carries no app padding around it.
+		queryAreaHeight = int(queryBoxHeight)
+	}
 	resultBottomInset := 0
 	if layout.GridLayout == nil && resultCount > 0 {
 		// Use the same fixed list gutters and query chrome as the rendered tree.
@@ -1612,7 +1661,9 @@ func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
 		padding := launcherListPadding(palette, params)
 		resultPaddingTop, resultPaddingBottom = int(padding.Top), int(padding.Bottom)
 		queryHeight, _ := launcherQueryChromeMetrics(queryBoxHeight, palette.appPadding, params.QueryBoxAtBottom)
-		queryAreaHeight = int(queryHeight)
+		if !a.liquidSplitActive() {
+			queryAreaHeight = int(queryHeight)
+		}
 	} else if params.HideQueryBox {
 		// Preserve the existing outer-edge budget for grids and empty launchers.
 		resultBottomInset = int(palette.appPadding.Bottom)
@@ -1727,6 +1778,19 @@ func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
 	}
 	height += int(2 * palette.AppContentInset)
 	minimumHeight += int(2 * palette.AppContentInset)
+	split := a.liquidSplitActive()
+	margins := woxwidget.Insets{}
+	if split {
+		// The pill and the results panel are separate bodies inside a transparent margin that
+		// leaves room for their shadow, glow and spring overshoot.
+		if height > queryAreaHeight {
+			height += int(liquidPanelGap)
+		}
+		margins = liquidWindowMargins
+		height += int(margins.Top + margins.Bottom)
+		minimumHeight += int(margins.Top + margins.Bottom)
+		width += int(margins.Left + margins.Right)
+	}
 	requestedHeight := layout.WindowHeight
 	if a.webView.webViewFullscreen && a.webView.webViewPreviewHeight > 0 {
 		requestedHeight = a.webView.webViewPreviewHeight
@@ -1742,6 +1806,12 @@ func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
 	bottomAnchor := a.bottomAnchorY
 	targetHeight := float32(height)
 	x, y, nextAnchor := launcherWindowOrigin(params, current, targetHeight, useShowPosition, bottomAnchor)
+	// Show positions place the glass; the current bounds already carry the previous margins.
+	shiftX, shiftY := -margins.Left, -margins.Top
+	if !useShowPosition {
+		shiftX, shiftY = a.liquid.margins.Left-margins.Left, a.liquid.margins.Top-margins.Top
+	}
+	x, y = x+shiftX, y+shiftY
 	requested := woxui.Rect{X: x, Y: y, Width: float32(width), Height: targetHeight}
 	var targetDisplay screen.Display
 	var autoHeightScale float32
@@ -1764,6 +1834,7 @@ func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
 			autoHeightScale = float32(targetDisplay.Scale)
 			targetHeight = float32(math.Ceil(float64(targetHeight*autoHeightScale))) / autoHeightScale
 			_, y, nextAnchor = launcherWindowOrigin(params, current, targetHeight, useShowPosition, bottomAnchor)
+			y += shiftY
 		}
 		layoutDisplays := displays
 		if targetDisplay.ID != "" {
@@ -1810,6 +1881,7 @@ func (a *App) applyWindowBoundsOnUI(useShowPosition bool) error {
 	if params.QueryBoxAtBottom {
 		a.bottomAnchorY = nextAnchor
 	}
+	a.liquid.margins = margins
 	if sameDisplay && a.liquidApplyBounds(params, current, target, targetDisplay) {
 		return nil
 	}

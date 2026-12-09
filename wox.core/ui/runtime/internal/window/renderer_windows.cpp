@@ -12,6 +12,7 @@
 #include <dxgi1_4.h>
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -22,6 +23,7 @@
 
 #include "renderer_windows.h"
 #include "floating_material_windows_tone.h"
+#include "liquid_glass_field_windows.h"
 
 struct CachedImageBitmap {
   uint64_t image_id = 0;
@@ -1846,6 +1848,78 @@ static HRESULT blur_floating_material_backdrop(WoxRenderer *renderer, float x, f
   return result;
 }
 
+// wox_renderer_edge_blur softens content scrolling under an edge, the way scroll edges on glass
+// behave: the region already drawn under the strip is blurred and laid back over itself through
+// a gradient, transparent on the content side and opaque at the edge, so the content goes from
+// sharp to fully blurred as it approaches the edge. The copy includes a margin around the strip
+// so the kernel never samples empty pixels and darkens the strip's sides.
+extern "C" int32_t wox_renderer_edge_blur(WoxRenderer *renderer, float x, float y, float width, float height, float sigma, int32_t edge_at_top) {
+  if (renderer == nullptr || !renderer->frame_open || renderer->target_bitmap == nullptr) return E_UNEXPECTED;
+  if (!(width > 0.0f && height > 0.0f && sigma > 0.0f)) return S_OK;
+  D2D1::Matrix3x2F transform;
+  renderer->d2d_context->GetTransform(&transform);
+  if (transform._12 != 0.0f || transform._21 != 0.0f) return S_OK;  // only axis-aligned strips
+  const D2D1_POINT_2F a = transform.TransformPoint(D2D1::Point2F(x, y));
+  const D2D1_POINT_2F b = transform.TransformPoint(D2D1::Point2F(x + width, y + height));
+  const float physical_sigma = sigma * transform._11;
+  const float margin = std::ceil(3.0f * physical_sigma);
+  const D2D1_SIZE_U target_size = renderer->target_bitmap->GetPixelSize();
+  const auto clamp_pixel = [](float value, uint32_t limit) {
+    return static_cast<uint32_t>(std::min<float>(std::max(0.0f, value), static_cast<float>(limit)));
+  };
+  const uint32_t left = clamp_pixel(std::floor(std::min(a.x, b.x) - margin), target_size.width);
+  const uint32_t top = clamp_pixel(std::floor(std::min(a.y, b.y) - margin), target_size.height);
+  const uint32_t right = clamp_pixel(std::ceil(std::max(a.x, b.x) + margin), target_size.width);
+  const uint32_t bottom = clamp_pixel(std::ceil(std::max(a.y, b.y) + margin), target_size.height);
+  if (right <= left || bottom <= top) return S_OK;
+  HRESULT result = ensure_material_resources(renderer, right - left, bottom - top);
+  if (FAILED(result)) return result;
+  const bool restore_clip = renderer->clip_active;
+  suspend_renderer_clip(renderer);
+  result = renderer->d2d_context->Flush();
+  const D2D1_POINT_2U destination = D2D1::Point2U(0, 0);
+  const D2D1_RECT_U source = D2D1::RectU(left, top, right, bottom);
+  ID2D1Bitmap1 *backdrop = renderer->composite_layers.empty() ? renderer->target_bitmap : renderer->composite_layers.back().bitmap;
+  if (SUCCEEDED(result)) result = backdrop == nullptr ? E_UNEXPECTED : renderer->material_source_bitmap->CopyFromBitmap(&destination, backdrop, &source);
+  if (restore_clip) resume_renderer_clip(renderer);
+  if (FAILED(result)) return result;
+  renderer->material_crop_effect->SetInput(0, renderer->material_source_bitmap);
+  renderer->material_crop_effect->SetValue(D2D1_CROP_PROP_RECT, D2D1::Vector4F(0.0f, 0.0f, static_cast<float>(right - left), static_cast<float>(bottom - top)));
+  renderer->material_blur_effect->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, physical_sigma);
+
+  // The ramp: opaque blur at the edge, nothing where the strip meets the content. An ease-in
+  // curve keeps the content readable until it is well into the strip.
+  const D2D1_GRADIENT_STOP stops[] = {
+      {0.0f, D2D1::ColorF(0, 0, 0, 1.0f)}, {0.45f, D2D1::ColorF(0, 0, 0, 0.55f)}, {1.0f, D2D1::ColorF(0, 0, 0, 0.0f)},
+  };
+  ID2D1GradientStopCollection *collection = nullptr;
+  ID2D1LinearGradientBrush *ramp = nullptr;
+  result = renderer->d2d_context->CreateGradientStopCollection(stops, 3, &collection);
+  const float strip_top = std::min(a.y, b.y), strip_bottom = std::max(a.y, b.y);
+  const D2D1_POINT_2F edge = D2D1::Point2F(0.0f, edge_at_top ? strip_top : strip_bottom);
+  const D2D1_POINT_2F inner = D2D1::Point2F(0.0f, edge_at_top ? strip_bottom : strip_top);
+  if (SUCCEEDED(result)) result = renderer->d2d_context->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(edge, inner), collection, &ramp);
+  if (SUCCEEDED(result)) {
+    const D2D1_RECT_F strip = D2D1::RectF(std::min(a.x, b.x), strip_top, std::max(a.x, b.x), strip_bottom);
+    D2D1_LAYER_PARAMETERS1 layer = {};
+    layer.contentBounds = strip;
+    layer.maskAntialiasMode = D2D1_ANTIALIAS_MODE_PER_PRIMITIVE;
+    layer.maskTransform = D2D1::Matrix3x2F::Identity();
+    layer.opacity = 1.0f;
+    layer.opacityBrush = ramp;
+    renderer->d2d_context->SetTransform(D2D1::Matrix3x2F::Identity());
+    renderer->d2d_context->PushLayer(&layer, nullptr);
+    const D2D1_POINT_2F offset = D2D1::Point2F(static_cast<float>(left), static_cast<float>(top));
+    renderer->d2d_context->DrawImage(renderer->material_blur_effect, &offset, nullptr, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_COMPOSITE_MODE_SOURCE_OVER);
+    renderer->d2d_context->PopLayer();
+    renderer->d2d_context->SetTransform(transform);
+  }
+  release_com(&ramp);
+  release_com(&collection);
+  renderer->material_crop_effect->SetInput(0, nullptr);
+  return result;
+}
+
 // wox_renderer_floating_material realises DisplayList.FloatingMaterial on Windows: blur the
 // main surface under the rounded rectangle in place, then paint the theme tint and hairline
 // edge over it. It must run after the content beneath the surface and before the surface
@@ -2484,6 +2558,11 @@ struct LiquidGlass {
   ID2D1Effect *displace[3] = {};
   ID2D1Effect *channel[3] = {};
   ID2D1Effect *composite = nullptr;
+  // Fused multi-body glass (see liquid_glass_field_windows.h); shares the backdrop head above.
+  ID2D1Effect *field = nullptr;
+  bool field_registered = false;
+  bool field_failed = false;
+  int32_t field_margin = 0;
 };
 
 namespace liquid_glass {
@@ -2873,6 +2952,7 @@ static void destroy_liquid_glass(WoxRenderer *renderer) {
     release_com(&glass->channel[c]);
   }
   release_com(&glass->composite);
+  release_com(&glass->field);
   delete glass;
   renderer->glass = nullptr;
 }
@@ -2998,6 +3078,136 @@ extern "C" int32_t wox_renderer_liquid_glass(WoxRenderer *renderer, float x, flo
   return S_OK;
 }
 
+// wox_renderer_liquid_glass_field draws several glass bodies as one liquid surface (see
+// liquid_glass_field_windows.h): `shapes` holds x, y, width, height, radius per body in the
+// current drawing space. `blend` is the smooth-union radius that fuses nearby bodies, and the
+// shadow and glow are drawn by the same shader outside the silhouette. Without the shader (or a
+// live backdrop) each body falls back to the single-body glass.
+extern "C" int32_t wox_renderer_liquid_glass_field(WoxRenderer *renderer, const float *shapes, int32_t count, float blend, float strength, float frost_sigma, float brightness, float saturation, uint8_t tint_red, uint8_t tint_green, uint8_t tint_blue, uint8_t tint_alpha, uint8_t rim_red, uint8_t rim_green, uint8_t rim_blue, uint8_t rim_alpha, float shadow_offset, float shadow_blur, float shadow_opacity, float glow) {
+  if (renderer == nullptr || !renderer->frame_open || renderer->brush == nullptr) return E_UNEXPECTED;
+  if (shapes == nullptr || count <= 0) return S_OK;
+  count = std::min(count, static_cast<int32_t>(liquid_glass_field::kMaxShapes));
+  D2D1::Matrix3x2F transform;
+  renderer->d2d_context->GetTransform(&transform);
+  const bool axis_aligned = transform._12 == 0.0f && transform._21 == 0.0f && transform._11 > 0.0f && transform._22 > 0.0f;
+  bool drawn = false;
+  if (axis_aligned && !renderer->overlay_active && liquid_glass_field::available()) {
+    if (renderer->glass == nullptr) renderer->glass = new (std::nothrow) LiquidGlass();
+    LiquidGlass *glass = renderer->glass;
+    const float scale = transform._11;
+    liquid_glass_field::Constants constants = {};
+    int32_t bodies = 0;
+    float left = 1e9f, top = 1e9f, right = -1e9f, bottom = -1e9f, largest_half = 0.0f, smallest_radius = 1e9f;
+    for (int32_t i = 0; i < count; ++i) {
+      const float *shape = shapes + i * 5;
+      if (!(shape[2] > 0.0f && shape[3] > 0.0f)) continue;  // a collapsed body contributes nothing
+      const float l = shape[0] * transform._11 + transform._31, t = shape[1] * transform._22 + transform._32;
+      const float r = l + shape[2] * transform._11, b = t + shape[3] * transform._22;
+      constants.shape_rects[bodies][0] = l;
+      constants.shape_rects[bodies][1] = t;
+      constants.shape_rects[bodies][2] = r;
+      constants.shape_rects[bodies][3] = b;
+      constants.shape_radii[bodies] = std::max(0.0f, shape[4]) * scale;
+      left = std::min(left, l);
+      top = std::min(top, t);
+      right = std::max(right, r);
+      bottom = std::max(bottom, b);
+      largest_half = std::max(largest_half, std::min(r - l, b - t) * 0.5f);
+      smallest_radius = std::min(smallest_radius, std::min(constants.shape_radii[bodies], std::min(r - l, b - t) * 0.5f));
+      ++bodies;
+    }
+    if (bodies == 0 || glass == nullptr) return S_OK;
+    strength = liquid_glass::clampf(strength, 0.0f, 3.0f);
+    const float sigma_px = std::max(0.0f, frost_sigma) * scale;
+    // A bevel wider than a corner's radius would reach the corner's medial axis, where the
+    // distance gradient turns abruptly and the lighting shows a diagonal crease.
+    const float bezel_px = std::max(1.0f, std::min({liquid_glass::kBezel * scale, largest_half, std::max(smallest_radius, 12.0f * scale)}));
+    const float magnify = liquid_glass::kMagnify * strength;
+    // The furthest any glass pixel samples from itself: the steepest rim refraction plus the dome
+    // magnification at the far edge of the largest body, then the frost kernel around that.
+    const float reach = liquid_glass::refraction_offset(0.002f, liquid_glass::kIorBlue) * bezel_px * strength + magnify * std::max(right - left, bottom - top) * 0.5f;
+    const int32_t margin = static_cast<int32_t>(std::ceil(reach + 3.0f * sigma_px)) + 2;
+    const int32_t gx = static_cast<int32_t>(std::floor(left)), gy = static_cast<int32_t>(std::floor(top));
+    const int32_t gw = static_cast<int32_t>(std::ceil(right)) - gx, gh = static_cast<int32_t>(std::ceil(bottom)) - gy;
+    HRESULT result = S_OK;
+    if (gw > 2 && gh > 2 && !glass->field_failed && liquid_glass::ensure_backdrop(renderer, glass, gx, gy, gw, gh, margin)) {
+      glass->field_margin = margin;
+      result = liquid_glass::ensure_effects(renderer->d2d_context, glass);
+      if (SUCCEEDED(result) && glass->field == nullptr) {
+        if (!glass->field_registered) {
+          result = liquid_glass_field::register_effect(renderer->d2d_factory);
+          glass->field_registered = SUCCEEDED(result);
+        }
+        if (SUCCEEDED(result)) result = liquid_glass_field::create_effect(renderer->d2d_context, &glass->field);
+        if (SUCCEEDED(result)) glass->field->SetInputEffect(0, glass->saturation);
+        // A device that cannot run the shader keeps the single-body glass from then on.
+        if (FAILED(result)) glass->field_failed = true;
+      }
+      if (SUCCEEDED(result)) {
+        // Everything outside the silhouette the shader can touch: the penumbra spreads by the blur
+        // radius around the shadow (which sits lower), the halo by a few pixels.
+        const float blur_px = std::max(1.0f, shadow_blur * scale);
+        const float spread = blur_px * 1.2f + 4.0f * scale;
+        const float out_left = std::max(0.0f, left - spread), out_top = std::max(0.0f, top - spread);
+        const float out_right = std::min(static_cast<float>(renderer->width), right + spread);
+        const float out_bottom = std::min(static_cast<float>(renderer->height), bottom + std::max(0.0f, shadow_offset * scale) + spread);
+        constants.output_rect[0] = out_left;
+        constants.output_rect[1] = out_top;
+        constants.output_rect[2] = out_right;
+        constants.output_rect[3] = out_bottom;
+        constants.input_margin[0] = static_cast<float>(margin);
+        constants.field[0] = static_cast<float>(bodies);
+        constants.field[1] = std::max(0.0f, blend) * scale;
+        constants.field[2] = bezel_px;
+        constants.field[3] = strength;
+        constants.optics[0] = magnify;
+        constants.optics[1] = scale;
+        constants.optics[2] = liquid_glass::clampf(brightness, 0.0f, 2.0f);
+        constants.shadow[0] = shadow_offset * scale;
+        constants.shadow[1] = blur_px;
+        constants.shadow[2] = liquid_glass::clampf(shadow_opacity, 0.0f, 1.0f);
+        constants.shadow[3] = liquid_glass::clampf(shadow_opacity * 0.55f, 0.0f, 1.0f);
+        constants.light[0] = liquid_glass::kKeyLight[0];
+        constants.light[1] = liquid_glass::kKeyLight[1];
+        constants.light[2] = std::max(0.0f, glow);
+        constants.light[3] = 1.0f;
+        constants.tint[0] = tint_red / 255.0f;
+        constants.tint[1] = tint_green / 255.0f;
+        constants.tint[2] = tint_blue / 255.0f;
+        constants.tint[3] = tint_alpha / 255.0f;
+        constants.rim[0] = rim_red / 255.0f;
+        constants.rim[1] = rim_green / 255.0f;
+        constants.rim[2] = rim_blue / 255.0f;
+        constants.rim[3] = rim_alpha / 255.0f;
+        // The backdrop graph places the desktop in client pixel space, so the shader's scene
+        // position, the shapes and the sampled image all share one coordinate system.
+        const float source_left = static_cast<float>(glass->client_origin.x) + out_left - margin;
+        const float source_top = static_cast<float>(glass->client_origin.y) + out_top - margin;
+        glass->crop->SetInput(0, glass->desktop_bitmap);
+        glass->crop->SetValue(D2D1_CROP_PROP_RECT, D2D1::Vector4F(source_left, source_top, source_left + (out_right - out_left) + 2 * margin, source_top + (out_bottom - out_top) + 2 * margin));
+        glass->translate->SetValue(D2D1_2DAFFINETRANSFORM_PROP_TRANSFORM_MATRIX, D2D1::Matrix3x2F::Translation(-static_cast<float>(glass->client_origin.x), -static_cast<float>(glass->client_origin.y)));
+        glass->blur->SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, sigma_px);
+        glass->saturation->SetValue(static_cast<UINT32>(0) /* D2D1_SATURATION_PROP_SATURATION */, liquid_glass::clampf(saturation, 0.0f, 2.0f));
+        result = liquid_glass_field::set_constants(glass->field, constants);
+        if (SUCCEEDED(result)) {
+          renderer->d2d_context->SetTransform(D2D1::Matrix3x2F::Identity());
+          renderer->d2d_context->DrawImage(glass->field, nullptr, nullptr, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_OVER);
+          renderer->d2d_context->SetTransform(transform);
+          drawn = true;
+        }
+      }
+      if (FAILED(result) && (renderer->test_offscreen || FAILED(renderer->device->GetDeviceRemovedReason()))) return result;
+    }
+  }
+  if (drawn) return S_OK;
+  for (int32_t i = 0; i < count; ++i) {
+    const float *shape = shapes + i * 5;
+    const int32_t result = wox_renderer_liquid_glass(renderer, shape[0], shape[1], shape[2], shape[3], shape[4], strength, frost_sigma, brightness, saturation, tint_red, tint_green, tint_blue, tint_alpha, rim_red, rim_green, rim_blue, static_cast<uint8_t>(rim_alpha / 2));
+    if (FAILED(result)) return result;
+  }
+  return S_OK;
+}
+
 // wox_renderer_liquid_glass_poll runs on the window thread's timer. It folds desktop changes
 // into the GPU copy and reports the client rect (physical px) the glass must repaint, if any.
 extern "C" int32_t wox_renderer_liquid_glass_poll(WoxRenderer *renderer, int32_t *x, int32_t *y, int32_t *width, int32_t *height) {
@@ -3053,7 +3263,7 @@ extern "C" int32_t wox_renderer_liquid_glass_poll(WoxRenderer *renderer, int32_t
   glass->duplication->ReleaseFrame();
   if (!any) return 0;
   // Refraction pulls samples from up to the margin away, so widen the repaint by that much.
-  const int32_t margin = std::max(glass->template_maps.margin, glass->exact_maps.margin);
+  const int32_t margin = std::max(glass->field_margin, std::max(glass->template_maps.margin, glass->exact_maps.margin));
   *x = changed.left - glass->client_origin.x - margin;
   *y = changed.top - glass->client_origin.y - margin;
   *width = (changed.right - changed.left) + 2 * margin;
@@ -3443,8 +3653,12 @@ extern "C" int32_t wox_renderer_test_floating_material(uint8_t *pixels, int32_t 
 // Offscreen WARP render of the liquid glass over a supplied backdrop. The target is width x
 // height physical pixels at `scale`; the glass rect is logical and sits at (backdrop_x,
 // backdrop_y) inside the backdrop, which is also cleared into the target behind it.
-extern "C" int32_t wox_renderer_test_liquid_glass(const uint8_t *backdrop, int32_t backdrop_width, int32_t backdrop_height, int32_t backdrop_x, int32_t backdrop_y, uint8_t *pixels, int32_t width, int32_t height, float scale, float x, float y, float glass_width, float glass_height, float radius, float strength, float frost_sigma, uint8_t tint_alpha) {
+// render_glass_test draws `draw` over a BGRA backdrop on an offscreen WARP target and reads the
+// pixels back; the window's client origin sits at (backdrop_x, backdrop_y) inside the backdrop.
+static HRESULT render_glass_test(const uint8_t *backdrop, int32_t backdrop_width, int32_t backdrop_height, int32_t backdrop_x, int32_t backdrop_y, uint8_t *pixels, int32_t width, int32_t height, float scale, const std::function<HRESULT(WoxRenderer *)> &draw) {
   WoxRenderer renderer;
+  renderer.width = static_cast<uint32_t>(width);
+  renderer.height = static_cast<uint32_t>(height);
   IDXGIDevice *dxgi = nullptr;
   ID2D1Bitmap1 *target = nullptr, *readback = nullptr, *underlay = nullptr;
   HRESULT result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0, D3D11_SDK_VERSION, &renderer.device, nullptr, nullptr);
@@ -3478,7 +3692,7 @@ extern "C" int32_t wox_renderer_test_liquid_glass(const uint8_t *backdrop, int32
     const D2D1_POINT_2F offset = D2D1::Point2F(static_cast<float>(-backdrop_x), static_cast<float>(-backdrop_y));
     renderer.d2d_context->DrawImage(underlay, &offset);
     renderer.d2d_context->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale));
-    result = wox_renderer_liquid_glass(&renderer, x, y, glass_width, glass_height, radius, strength, frost_sigma, 1.0f, 1.4f, 18, 18, 22, tint_alpha, 255, 255, 255, 40);
+    result = draw(&renderer);
     const HRESULT draw_result = renderer.d2d_context->EndDraw();
     if (SUCCEEDED(result)) result = draw_result;
     renderer.frame_open = false;
@@ -3503,6 +3717,24 @@ extern "C" int32_t wox_renderer_test_liquid_glass(const uint8_t *backdrop, int32
   release_com(&dxgi);
   release_com(&renderer.device);
   return result;
+}
+
+extern "C" int32_t wox_renderer_test_liquid_glass(const uint8_t *backdrop, int32_t backdrop_width, int32_t backdrop_height, int32_t backdrop_x, int32_t backdrop_y, uint8_t *pixels, int32_t width, int32_t height, float scale, float x, float y, float glass_width, float glass_height, float radius, float strength, float frost_sigma, uint8_t tint_alpha) {
+  return render_glass_test(backdrop, backdrop_width, backdrop_height, backdrop_x, backdrop_y, pixels, width, height, scale, [&](WoxRenderer *renderer) -> HRESULT {
+    return wox_renderer_liquid_glass(renderer, x, y, glass_width, glass_height, radius, strength, frost_sigma, 1.0f, 1.4f, 18, 18, 22, tint_alpha, 255, 255, 255, 40);
+  });
+}
+
+// wox_renderer_test_liquid_glass_field renders a fused field (shapes as for the production call)
+// over a backdrop; it reports S_FALSE when the shader path was unavailable and bodies fell back.
+extern "C" int32_t wox_renderer_test_liquid_glass_field(const uint8_t *backdrop, int32_t backdrop_width, int32_t backdrop_height, int32_t backdrop_x, int32_t backdrop_y, uint8_t *pixels, int32_t width, int32_t height, float scale, const float *shapes, int32_t count, float blend, float strength, float frost_sigma, uint8_t tint_red, uint8_t tint_green, uint8_t tint_blue, uint8_t tint_alpha, float shadow_offset, float shadow_blur, float shadow_opacity, float glow) {
+  bool shader = false;
+  const HRESULT result = render_glass_test(backdrop, backdrop_width, backdrop_height, backdrop_x, backdrop_y, pixels, width, height, scale, [&](WoxRenderer *renderer) -> HRESULT {
+    const HRESULT drawn = wox_renderer_liquid_glass_field(renderer, shapes, count, blend, strength, frost_sigma, 1.0f, 1.3f, tint_red, tint_green, tint_blue, tint_alpha, 255, 255, 255, 85, shadow_offset, shadow_blur, shadow_opacity, glow);
+    shader = renderer->glass != nullptr && renderer->glass->field != nullptr && !renderer->glass->field_failed;
+    return drawn;
+  });
+  return SUCCEEDED(result) && !shader ? S_FALSE : result;
 }
 
 // Offscreen WARP exercises production group composition without opening a window.

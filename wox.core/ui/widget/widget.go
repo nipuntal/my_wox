@@ -166,20 +166,22 @@ type node struct {
 	materialMargin      float32
 	caretPaint          func(*woxui.DisplayList, woxui.Rect, bool, bool)
 	fadeTop, fadeBottom float32
-	fadeRight           float32
-	fadeRightInset      float32
-	clip                bool
-	textTruncated       bool
-	opacity             *float32
-	transform           *woxui.AffineTransform
-	paintMatrix         woxui.AffineTransform
-	paintTransformed    bool
-	paintOutsets        Insets
-	paintBounds         woxui.Rect
-	hasPaintOverflow    bool
-	children            []*node
-	boundary            *boundaryCache
-	viewport            *viewportQuery
+	// edgeBlur blurs the fadeTop and fadeBottom strips after the content is drawn.
+	edgeBlur         float32
+	fadeRight        float32
+	fadeRightInset   float32
+	clip             bool
+	textTruncated    bool
+	opacity          *float32
+	transform        *woxui.AffineTransform
+	paintMatrix      woxui.AffineTransform
+	paintTransformed bool
+	paintOutsets     Insets
+	paintBounds      woxui.Rect
+	hasPaintOverflow bool
+	children         []*node
+	boundary         *boundaryCache
+	viewport         *viewportQuery
 }
 
 func (n *node) place(x, y float32) {
@@ -565,7 +567,10 @@ type ScrollRange struct {
 // ScrollView clips a larger child and optionally retains its own offset when Key is set.
 type ScrollView struct {
 	// EdgeFade is the optional logical fade length for edges with hidden content.
-	EdgeFade      float32
+	EdgeFade float32
+	// EdgeBlur, with EdgeFade, also blurs those faded edges progressively (logical sigma), so
+	// content scrolling out of view softens into the edge like glass rather than being cut off.
+	EdgeBlur      float32
 	Key           Key
 	ID            string
 	Width         float32
@@ -705,6 +710,7 @@ func (w ScrollView) layout(ctx context, available constraints) *node {
 	if w.EdgeFade > 0 && width > 0 && height > 0 {
 		result.fadeTop = min(w.EdgeFade, offset)
 		result.fadeBottom = min(w.EdgeFade, max(float32(0), contentHeight-height-offset))
+		result.edgeBlur = w.EdgeBlur
 	}
 	if w.onEnsureVisible != nil {
 		result.scroll = &scrollBehavior{offset: offset, ensureVisible: w.onEnsureVisible}

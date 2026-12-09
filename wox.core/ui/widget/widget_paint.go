@@ -94,4 +94,13 @@ func (n *node) drawAt(displayList *woxui.DisplayList, origin woxui.Point, focuse
 	if n.clip {
 		displayList.PopClipRect()
 	}
+	if fading && n.edgeBlur > 0 {
+		// The strips grow with the hidden content, so the blur eases in as scrolling begins.
+		if n.fadeTop > 0 {
+			displayList.EdgeBlur(woxui.Rect{X: bounds.X, Y: bounds.Y, Width: bounds.Width, Height: n.fadeTop}, n.edgeBlur, true)
+		}
+		if n.fadeBottom > 0 {
+			displayList.EdgeBlur(woxui.Rect{X: bounds.X, Y: bounds.Y + bounds.Height - n.fadeBottom, Width: bounds.Width, Height: n.fadeBottom}, n.edgeBlur, false)
+		}
+	}
 }

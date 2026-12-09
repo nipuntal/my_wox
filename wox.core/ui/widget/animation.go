@@ -21,6 +21,9 @@ const (
 	// ignored: the value settles when the spring comes to rest, and retargeting mid-flight keeps
 	// the current position and velocity, so motion stays continuous like a physical body.
 	AnimationSpring
+	// AnimationSpringBouncy is AnimationSpring with light damping: it overshoots by about a third
+	// and rings a couple of times, for elastic feedback such as a pressed control springing back.
+	AnimationSpringBouncy
 )
 
 // Spring tuned to feel liquid but snappy: it settles in about 0.22s with a ~4.6% overshoot.
@@ -29,7 +32,15 @@ const (
 	springDamping          = 0.70
 	springRestDistance     = 0.25 // logical px
 	springRestVelocity     = 4.0  // logical px/s
+
+	bouncySpringAngularFrequency = 24.0
+	bouncySpringDamping          = 0.32
 )
+
+// isSpring reports whether a curve follows a spring rather than a timeline.
+func (c AnimationCurve) isSpring() bool {
+	return c == AnimationSpring || c == AnimationSpringBouncy
+}
 
 // AnimatedFloat retains a keyed numeric value and rebuilds its child while the value changes.
 type AnimatedFloat struct {
@@ -212,14 +223,17 @@ type loopAnimation struct {
 // stateAt returns the spring's position and velocity at now. The underdamped solution is
 // evaluated in closed form, so the motion is identical at any frame rate.
 func (a *floatAnimation) stateAt(now time.Time) (float32, float32) {
-	if a.curve != AnimationSpring {
+	if !a.curve.isSpring() {
 		return a.valueAt(now), 0
 	}
 	t := now.Sub(a.startedAt).Seconds()
 	if t < 0 {
 		t = 0
 	}
-	const omega, zeta = springAngularFrequency, springDamping
+	omega, zeta := springAngularFrequency, springDamping
+	if a.curve == AnimationSpringBouncy {
+		omega, zeta = bouncySpringAngularFrequency, bouncySpringDamping
+	}
 	omegaD := omega * math.Sqrt(1-zeta*zeta)
 	d0, v0 := float64(a.start-a.target), float64(a.velocity)
 	b := (v0 + zeta*omega*d0) / omegaD
@@ -235,7 +249,7 @@ func (a *floatAnimation) stateAt(now time.Time) (float32, float32) {
 
 // valueAt resolves the current value without mutating the animation timeline.
 func (a *floatAnimation) valueAt(now time.Time) float32 {
-	if a.curve == AnimationSpring {
+	if a.curve.isSpring() {
 		if a.start == a.target && a.velocity == 0 {
 			return a.target
 		}
@@ -385,7 +399,7 @@ func (h *animationHost) valueFrom(frame animationFrame, key Key, target float32,
 	current := animation.valueAt(frame.now)
 	if animation.target != target {
 		velocity := float32(0)
-		if animation.curve == AnimationSpring && curve == AnimationSpring {
+		if animation.curve.isSpring() && curve.isSpring() {
 			// Carry momentum into the new target, as a physical body would.
 			current, velocity = animation.stateAt(frame.now)
 		}

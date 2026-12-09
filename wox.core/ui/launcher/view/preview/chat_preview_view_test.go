@@ -76,9 +76,10 @@ func TestChatMessageUsesContentWidthAndCenteredDisclosureIcon(t *testing.T) {
 	if stack.Children[0].Left != 948 {
 		t.Fatalf("user bubble left = %.0f, want 948", stack.Children[0].Left)
 	}
-	card := stack.Children[0].Child.(woxwidget.Flex)
+	// A sent bubble sits inside its rise animation, which is at rest unless just sent.
+	card := restingChatBubble(stack.Children[0].Child)
 	body := card.Children[0].(woxwidget.Container)
-	if body.Width != 50 || body.Color.A != 255 {
+	if body.Width != 50 || body.Color != chatUserBubbleColor {
 		t.Fatalf("user bubble = width %.0f, color %#v", body.Width, body.Color)
 	}
 
@@ -762,7 +763,7 @@ func TestChatMessageRendersMentionChipsInline(t *testing.T) {
 		TextLayout: woxwidget.TextBlockLayout{Size: woxui.Size{Width: 160, Height: 20}}, ContentWidth: 160, Theme: theme,
 	}
 	view := chatMessageContent(props, 1000, false, nil, nil).(woxwidget.Gesture)
-	body := view.Child.(woxwidget.Stack).Children[0].Child.(woxwidget.Flex).Children[0].(woxwidget.Container)
+	body := restingChatBubble(view.Child.(woxwidget.Stack).Children[0].Child).Children[0].(woxwidget.Container)
 	children := body.Child.(woxwidget.Flex).Children
 	if len(children) != 1 {
 		t.Fatalf("user mention body children = %d, want only inline chips (no skills footer)", len(children))
@@ -811,7 +812,7 @@ func TestChatInputRendersSkillTagsAsAtomicChips(t *testing.T) {
 		RichRuns: []woxcomponent.TextFieldRichRun{run}, AtomicTokens: []woxcomponent.TextFieldTokenRange{{Start: 0, End: end}},
 		Theme: theme,
 	}).(woxwidget.Container)
-	field := input.Child.(woxwidget.Container).Child.(woxwidget.Flex).Children[0].(woxwidget.Stateful).Widget.(woxcomponent.TextFieldProps)
+	field := composerField(input)
 	if len(field.RichRuns) != 1 || !field.RichRuns[0].HideText || field.RichRuns[0].Paint == nil {
 		t.Fatalf("chat input rich runs = %#v, want a painted skill chip", field.RichRuns)
 	}
@@ -826,9 +827,9 @@ func TestChatInputUsesSharedSurfaceAndFocusTreatment(t *testing.T) {
 		var borders [2]woxui.Color
 		for i, focused := range []bool{false, true} {
 			input := ChatInput(ChatInputProps{Width: 400, Focused: focused, Theme: theme}).(woxwidget.Container)
-			card := input.Child.(woxwidget.Container)
-			field := card.Child.(woxwidget.Flex).Children[0].(woxwidget.Stateful).Widget.(woxcomponent.TextFieldProps)
-			if card.Radius != 12 || card.Color.A == 0 || card.BorderWidth != 1 || !field.Transparent || !field.DisableHover {
+			card := composerSurface(input)
+			field := composerField(input)
+			if card.Radius != chatComposerRadius || card.Color.A == 0 || card.BorderWidth != 1 || !field.Transparent || !field.DisableHover {
 				t.Fatalf("focused=%v: composer=%+v, field=%+v", focused, card, field)
 			}
 			borders[i] = card.BorderColor
@@ -850,7 +851,7 @@ func TestChatInputWiresOnPasteToTextField(t *testing.T) {
 		},
 		Importing: true,
 	}).(woxwidget.Container)
-	field := input.Child.(woxwidget.Container).Child.(woxwidget.Flex).Children[0].(woxwidget.Stateful).Widget.(woxcomponent.TextFieldProps)
+	field := composerField(input)
 	if field.OnPaste == nil || !field.OnPaste("ignored") || !pasted {
 		t.Fatal("chat composer OnPaste must reach the shared text field")
 	}
@@ -868,8 +869,8 @@ func TestChatReadingTextFollowsInterfaceSize(t *testing.T) {
 	}
 	theme := woxcomponent.Theme{QueryBackground: woxui.Color{R: 30, G: 30, B: 30, A: 255}, ResultTitle: woxui.Color{A: 255}}
 	input := ChatInput(ChatInputProps{Width: 400, DensityScale: 1.1, Key: "scaled", Theme: theme}).(woxwidget.Container)
-	field := input.Child.(woxwidget.Container).Child.(woxwidget.Flex).Children[0].(woxwidget.Stateful).Widget.(woxcomponent.TextFieldProps)
-	if input.Height != 94 || field.Style.Size != 14 || field.LineHeight != 22 || field.Height != 37 {
+	field := composerField(input)
+	if input.Height != 60 || field.Style.Size != 14 || field.LineHeight != 22 || field.Height != 46 {
 		t.Fatalf("comfortable composer = pane %.0f font %.0f line %.0f editor %.0f", input.Height, field.Style.Size, field.LineHeight, field.Height)
 	}
 }
@@ -880,28 +881,27 @@ func TestChatInputShowsQuoteCardAboveComposer(t *testing.T) {
 		ResultSubtitle:  woxui.Color{R: 180, G: 180, B: 180, A: 200},
 		QueryBackground: woxui.Color{R: 30, G: 30, B: 30, A: 255},
 	}
-	if ChatComposerHeight(0) != 92 || ChatComposerHeight(1) != 148 {
+	if ChatComposerHeight(0) != 58 || ChatComposerHeight(1) != 114 {
 		t.Fatalf("composer height = %.0f/%.0f", ChatComposerHeight(0), ChatComposerHeight(1))
 	}
 
 	plain := ChatInput(ChatInputProps{Width: 400, Height: ChatComposerHeight(0), Key: "plain", Theme: theme}).(woxwidget.Container)
-	plainField := plain.Child.(woxwidget.Container).Child.(woxwidget.Flex).Children[0].(woxwidget.Stateful).Widget.(woxcomponent.TextFieldProps)
-	if plainField.MaxLines != 5 || plainField.Height != 35 || plainField.LineHeight != 20 {
-		t.Fatalf("composer editor = lines %d height %.0f line height %.0f, want a 1-line 35-unit field that can scroll at 5", plainField.MaxLines, plainField.Height, plainField.LineHeight)
+	plainField := composerField(plain)
+	if plainField.MaxLines != 5 || plainField.Height != 44 || plainField.LineHeight != 20 {
+		t.Fatalf("composer editor = lines %d height %.0f line height %.0f, want a 1-line 44-unit capsule that can scroll at 5", plainField.MaxLines, plainField.Height, plainField.LineHeight)
 	}
-	plainCard := plain.Child.(woxwidget.Container)
-	if len(plainCard.Child.(woxwidget.Flex).Children) != 3 {
-		t.Fatalf("plain composer children = %d, want editor, gap, toolbar", len(plainCard.Child.(woxwidget.Flex).Children))
+	// Keyboard only: the capsule holds just its surface and the field (no model set, no buttons).
+	if layers := len(composerCapsule(plain).Children); layers != 2 {
+		t.Fatalf("plain composer layers = %d, want surface and field", layers)
 	}
 
 	quoted := ChatInput(ChatInputProps{
 		Width: 400, Height: ChatComposerHeight(1), Key: "quoted", Attachments: []ChatAttachmentProps{{ID: "quoted", Label: "Quote", Text: "selected text"}},
 		QuoteDismissLabel: "Remove quote", Theme: theme, OnDismissAttachment: func(string) {},
 	}).(woxwidget.Container)
-	quotedCard := quoted.Child.(woxwidget.Container)
-	children := quotedCard.Child.(woxwidget.Flex).Children
-	if len(children) != 4 {
-		t.Fatalf("quoted composer children = %d, want quote, editor, gap, toolbar", len(children))
+	children := quoted.Child.(woxwidget.Flex).Children
+	if len(children) != 2 {
+		t.Fatalf("quoted composer children = %d, want quote and capsule", len(children))
 	}
 	quote := children[0].(woxwidget.Semantics)
 	if quote.AutomationID != "chat-quote-quoted" || quote.Role != woxui.AccessibilityRoleGroup {
@@ -925,13 +925,13 @@ func TestChatComposerGrowsFromOneToFiveLinesThenScrolls(t *testing.T) {
 	if ChatComposerVisibleLines("1\n2\n3\n4\n5\n6", 400, nil, nil) != 5 {
 		t.Fatal("composer should stop growing after five visible lines")
 	}
-	if ChatComposerHeightForLines(0, 1) != 92 || ChatComposerHeightForLines(0, 2) != 112 || ChatComposerHeightForLines(0, 5) != 172 {
-		t.Fatalf("composer heights = %.0f/%.0f/%.0f, want 92/112/172", ChatComposerHeightForLines(0, 1), ChatComposerHeightForLines(0, 2), ChatComposerHeightForLines(0, 5))
+	if ChatComposerHeightForLines(0, 1) != 58 || ChatComposerHeightForLines(0, 2) != 78 || ChatComposerHeightForLines(0, 5) != 138 {
+		t.Fatalf("composer heights = %.0f/%.0f/%.0f, want 58/78/138", ChatComposerHeightForLines(0, 1), ChatComposerHeightForLines(0, 2), ChatComposerHeightForLines(0, 5))
 	}
 
 	two := ChatInput(ChatInputProps{Width: 400, Editing: woxui.TextEditingState{Text: "a\nb"}}).(woxwidget.Container)
-	twoField := two.Child.(woxwidget.Container).Child.(woxwidget.Flex).Children[0].(woxwidget.Stateful).Widget.(woxcomponent.TextFieldProps)
-	if two.Height != 112 || twoField.Height != 55 || twoField.MaxLines != 5 {
+	twoField := composerField(two)
+	if two.Height != 78 || twoField.Height != 64 || twoField.MaxLines != 5 {
 		t.Fatalf("two-line composer = pane %.0f editor %.0f max %d", two.Height, twoField.Height, twoField.MaxLines)
 	}
 
@@ -939,16 +939,16 @@ func TestChatComposerGrowsFromOneToFiveLinesThenScrolls(t *testing.T) {
 		Width: 400, Editing: woxui.TextEditingState{Text: "1\n2\n3\n4\n5\n6"},
 		Theme: woxcomponent.Theme{ResultTitle: woxui.Color{R: 220, G: 225, B: 230, A: 255}},
 	}).(woxwidget.Container)
-	scroll, ok := six.Child.(woxwidget.Container).Child.(woxwidget.Flex).Children[0].(woxwidget.Stateful)
+	scroll, ok := composerCapsule(six).Children[1].Child.(woxwidget.Stateful)
 	if !ok {
 		t.Fatal("overflowing composer should use the shared WoxScrollView")
 	}
 	scrollProps := scroll.Widget.(woxcomponent.ScrollViewProps)
 	sixField := scrollProps.Content.(woxwidget.Stateful).Widget.(woxcomponent.TextFieldProps)
-	if six.Height != 172 || scrollProps.Height != 115 || scrollProps.ContentHeight != 135 || !scrollProps.AlwaysShowScrollbar {
+	if six.Height != 138 || scrollProps.Height != 124 || scrollProps.ContentHeight != 144 || !scrollProps.AlwaysShowScrollbar {
 		t.Fatalf("overflow scroll = pane %.0f viewport %.0f content %.0f always %v", six.Height, scrollProps.Height, scrollProps.ContentHeight, scrollProps.AlwaysShowScrollbar)
 	}
-	if sixField.Height != 135 || sixField.MaxLines != 6 || scrollProps.ThumbColor.A == 0 || scrollProps.KeepVisible == nil {
+	if sixField.Height != 144 || sixField.MaxLines != 6 || scrollProps.ThumbColor.A == 0 || scrollProps.KeepVisible == nil {
 		t.Fatalf("overflow field = height %.0f max %d thumb %#v keep %#v", sixField.Height, sixField.MaxLines, scrollProps.ThumbColor, scrollProps.KeepVisible)
 	}
 }
@@ -976,7 +976,7 @@ func TestSentChatQuotePreservesLinesAndMessageHeight(t *testing.T) {
 	if chatMessageHeight(quoted)-chatMessageHeight(plain) != 75 {
 		t.Fatal("message scroll extent does not include the quote and gap")
 	}
-	if ChatComposerHeight(2) != 204 {
+	if ChatComposerHeight(2) != 170 {
 		t.Fatal("composer must reserve space for every attachment")
 	}
 }
@@ -1025,8 +1025,8 @@ func TestChatFileAndImageAttachmentsUseCompactTiles(t *testing.T) {
 		t.Fatal("large quote selections must leave the editor visible")
 	}
 	input := ChatInput(ChatInputProps{Width: 200, Height: ChatComposerHeightForAttachments(files, 1), Key: "files", Attachments: files, Theme: theme}).(woxwidget.Container)
-	card := input.Child.(woxwidget.Container).Child.(woxwidget.Flex)
-	if len(card.Children) != 4 {
+	card := input.Child.(woxwidget.Flex)
+	if len(card.Children) != 2 {
 		t.Fatal("many file tiles should use one strip above the editor")
 	}
 	strip := card.Children[0].(woxwidget.Container)
@@ -1039,7 +1039,7 @@ func TestChatFileAndImageAttachmentsUseCompactTiles(t *testing.T) {
 
 	quotes := make([]ChatAttachmentProps, 5)
 	quoted := ChatInput(ChatInputProps{Width: 400, Height: ChatComposerHeight(5), Attachments: quotes}).(woxwidget.Container)
-	quotedCard := quoted.Child.(woxwidget.Container).Child.(woxwidget.Flex)
+	quotedCard := quoted.Child.(woxwidget.Flex)
 	if _, ok := quotedCard.Children[0].(woxwidget.Stateful); !ok {
 		t.Fatal("many quotes should keep one vertical scroll pane")
 	}
@@ -1096,4 +1096,25 @@ func TestChatWaitingIndicatorUsesScaledScrollExtent(t *testing.T) {
 	if indicator.AutomationID != "chat.waiting" || indicator.Role != woxui.AccessibilityRoleProgressBar || indicator.Label != props.Text {
 		t.Fatalf("waiting semantics = %+v", indicator)
 	}
+}
+
+// restingChatBubble unwraps a user bubble from its rise animation at rest.
+func restingChatBubble(placed woxwidget.Widget) woxwidget.Flex {
+	return placed.(woxwidget.AnimatedFloat).Builder(100).(woxwidget.Transform).Child.(woxwidget.Flex)
+}
+
+// composerCapsule unwraps the composer's capsule at rest from its press animation.
+func composerCapsule(input woxwidget.Container) woxwidget.Stack {
+	children := input.Child.(woxwidget.Flex).Children
+	return children[len(children)-1].(woxwidget.AnimatedFloat).Builder(0).(woxwidget.Transform).Child.(woxwidget.Stack)
+}
+
+// composerSurface is the capsule's painted surface (the plain fill when not on liquid glass).
+func composerSurface(input woxwidget.Container) woxwidget.Container {
+	return composerCapsule(input).Children[0].Child.(woxwidget.Container)
+}
+
+// composerField is the capsule's text field.
+func composerField(input woxwidget.Container) woxcomponent.TextFieldProps {
+	return composerCapsule(input).Children[1].Child.(woxwidget.Stateful).Widget.(woxcomponent.TextFieldProps)
 }

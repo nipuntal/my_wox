@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"strconv"
 	"strings"
 	"time"
@@ -651,10 +652,7 @@ func (a *App) chatMessagesProps(window *woxui.Window, snapshot *chatPreviewSnaps
 	}
 	innerWidth := max(float32(0), width-4)
 	innerHeight := max(float32(0), height-14)
-	emptyMessage := a.language.translate("i18n:ui_ai_chat_empty_prompt")
-	if strings.TrimSpace(emptyMessage) == "" || emptyMessage == "i18n:ui_ai_chat_empty_prompt" {
-		emptyMessage = "What do you want to ask Wox today?"
-	}
+	emptyMessage := a.chatGreeting(snapshot.chat.ID, time.Now())
 	if snapshot.loading {
 		emptyMessage = "Loading conversation…"
 	}
@@ -693,7 +691,9 @@ func (a *App) chatMessagesProps(window *woxui.Window, snapshot *chatPreviewSnaps
 			props.Messages = append(props.Messages, a.chatToolActivityProps(window, item, snapshot.expandedRounds, palette, innerWidth))
 			continue
 		}
-		props.Messages = append(props.Messages, a.chatMessageProps(window, snapshot.key, index, item.conversation, palette, width, item.showMeta, item.hideReasoning, imageScale))
+		message := a.chatMessageProps(window, snapshot.key, index, item.conversation, palette, width, item.showMeta, item.hideReasoning, imageScale)
+		message.Entering = snapshot.justSent != "" && item.conversation.ID == snapshot.justSent
+		props.Messages = append(props.Messages, message)
 	}
 	if waiting {
 		props.Messages = append(props.Messages, previewview.ChatMessageProps{Key: "waiting-" + snapshot.chat.ID, Kind: "waiting", DensityScale: scale, Text: a.language.translate("i18n:ui_ai_chat_waiting_response"), Theme: palette.componentTheme()})
@@ -1094,7 +1094,8 @@ func (a *App) chatInputProps(snapshot *chatPreviewSnapshot, palette uiPalette, w
 		Attachments: a.chatAttachmentProps(snapshot.attachments, quoteLabel), QuoteDismissLabel: quoteDismiss,
 		RichRuns: richRuns, AtomicTokens: atomicTokens,
 		OnFocus: a.chat.focusChatInput, OnChanged: a.chat.setChatText, OnKey: onKey, OnPaste: a.chat.pasteChatComposer,
-		OnAttach: a.chat.attachChatComposerFile, AttachLabel: attachLabel,
+		// Keyboard only: Enter sends (see handleChatEnterPress); files arrive by paste or drop.
+		AttachLabel: attachLabel, Pressed: snapshot.enterHeld,
 		OnModels: func() { a.chat.toggleChatPanel("models") }, OnSend: a.chat.sendChatMessage, OnDismissAttachment: a.chat.dismissChatAttachment,
 	}
 }
@@ -1257,4 +1258,28 @@ func (a *App) prepareChatMessage(props previewview.ChatMessageProps, window *wox
 	return previewview.MeasureChatMessage(props, window, width, func(key, text string, style woxui.TextStyle, width, lineHeight float32) woxwidget.TextBlockLayout {
 		return a.previews.previewTextLayout(window, key, text, style, width, lineHeight)
 	})
+}
+
+// chatGreeting opens an empty conversation the way a person would, by the time of day. The
+// wording varies between conversations but stays put for one, so it never changes while read.
+func (a *App) chatGreeting(chatID string, now time.Time) string {
+	part := "night"
+	switch hour := now.Hour(); {
+	case hour >= 5 && hour < 12:
+		part = "morning"
+	case hour >= 12 && hour < 17:
+		part = "afternoon"
+	case hour >= 17 && hour < 22:
+		part = "evening"
+	}
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(chatID + now.Format("2006-01-02")))
+	key := fmt.Sprintf("i18n:ui_ai_chat_greeting_%s_%d", part, hash.Sum32()%3+1)
+	if greeting := a.language.translate(key); greeting != "" && greeting != key {
+		return greeting
+	}
+	if prompt := a.language.translate("i18n:ui_ai_chat_empty_prompt"); prompt != "" && prompt != "i18n:ui_ai_chat_empty_prompt" {
+		return prompt
+	}
+	return "What's on your mind?"
 }

@@ -2763,6 +2763,7 @@
   "plugin_ai_chat_enable_fallback_search": "Резервный поиск",
   "plugin_ai_chat_enable_fallback_search_tooltip": "Если включено, Wox может вернуть результат 'использовать AI Chat для <query>' как резервный, когда ни один плагин без debounce еще не вернул результат. Плагины с debounce не ожидаются, поэтому поздние результаты могут появиться позже",
   "plugin_ai_chat_fallback_search_chat_for": "Использовать AI Chat для %s",
+  "plugin_ai_chat_fallback_ask_claude": "Спросить Claude: %s",
   "plugin_ai_chat_start_chat": "Начать чат",
   "plugin_ai_chat_selection_quote": "Спросить в AI-чате",
   "plugin_ai_chat_selection_quote_action": "Спросить",

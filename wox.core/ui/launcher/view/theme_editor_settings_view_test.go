@@ -24,9 +24,10 @@ func TestThemeEditorSharedChatSendStaysVisible(t *testing.T) {
 			host := woxwidget.NewHost(func(woxui.FrameInfo) woxwidget.Widget { return ThemeEditorSettingsView(props) })
 			host.AttachServices(settingsWindowHostServices{})
 			host.Frame(&woxui.DisplayList{}, woxui.FrameInfo{Size: woxui.Size{Width: width, Height: 640}, Scale: 1.5, PixelSize: woxui.PixelSize{Width: int(width * 1.5), Height: 960}})
-			bounds, ok := host.BoundsForKey("chat-send-theme-editor-ai")
+			// The composer has no send button (Enter sends); the field itself must sit in the pane.
+			bounds, ok := host.BoundsForKey("chat-input-theme-editor-ai")
 			if !ok || bounds.Y+bounds.Height > 640 || bounds.X+bounds.Width > width || (width >= 760 && bounds.X < width-340) {
-				t.Fatalf("send outside pane: width=%v bounds=%+v", width, bounds)
+				t.Fatalf("composer outside pane: width=%v bounds=%+v", width, bounds)
 			}
 			if _, visible := host.BoundsForKey("theme-editor-search"); visible {
 				t.Fatal("property search must be hidden while chatting")

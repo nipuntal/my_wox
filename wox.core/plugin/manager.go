@@ -2378,7 +2378,7 @@ func (m *Manager) GetAIProvider(ctx context.Context, provider common.ProviderNam
 	}
 
 	//check if provider has setting
-	aiProviderSettings := setting.GetSettingManager().GetWoxSetting(ctx).AIProviders.Get()
+	aiProviderSettings := ai.EffectiveProvidersFor(ctx)
 	providerSetting, providerSettingExist := lo.Find(aiProviderSettings, func(item setting.AIProvider) bool {
 		return item.Name == provider && item.Alias == alias
 	})

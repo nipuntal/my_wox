@@ -74,7 +74,8 @@ func TestChatQueryKeepsEmbeddedAndDedicatedEntrances(t *testing.T) {
 	if !app.chat.chatFullscreen || !app.visible || app.chat.chatPreview != state || state.editor.State().Text != "unsent draft" {
 		t.Fatal("chat query must open embedded chat and preserve the shared draft")
 	}
-	if !app.chat.onChatPreviewKey(woxui.KeyEvent{Key: woxui.KeyEnter, Down: true, Modifiers: 0}) || state.error == "" {
+	app.chat.onChatPreviewKey(woxui.KeyEvent{Key: woxui.KeyEnter, Down: true, Modifiers: 0})
+	if !app.chat.onChatPreviewKey(woxui.KeyEvent{Key: woxui.KeyEnter}) || state.error == "" {
 		t.Fatal("embedded Enter should reach chat submission validation")
 	}
 	app.onChatWindowClosed()

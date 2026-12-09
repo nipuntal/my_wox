@@ -210,7 +210,7 @@ func (a *App) snapshot() viewSnapshot {
 		actionEntries:         actionEntries,
 		actionIndices:         actionIndices,
 		toolbarRevision:       a.toolbar.toolbarRevision,
-		show:                  a.show,
+		show:                  a.effectiveShow(),
 		palette:               a.appearance.palette,
 		densityMetrics:        a.appearance.densityMetrics.normalized(),
 		appFontFamily:         appFontFamily,
@@ -238,6 +238,12 @@ func (a *App) buildLauncherAt(frame woxui.FrameInfo) woxwidget.Widget {
 		}
 	}
 	contentBounds := woxcomponent.LauncherContentBounds(frame.Size.Width, frame.Size.Height, snapshot.palette.AppContentInset, snapshot.palette.Surfaces)
+	split := a.liquid.split
+	if split != nil {
+		// The column runs from the pill's top through the gap to the panel's layout height.
+		contentBounds = woxui.Rect{X: split.margins.Left, Y: split.margins.Top, Width: frame.Size.Width - split.margins.Left - split.margins.Right,
+			Height: split.pillHeight + liquidPanelGap + split.panelHeight}
+	}
 	width, height := contentBounds.Width, contentBounds.Height
 	queryHeight := float32(0)
 	chromeFullscreen := snapshot.chatFullscreen || snapshot.terminalFullscreen
@@ -251,6 +257,10 @@ func (a *App) buildLauncherAt(frame woxui.FrameInfo) woxwidget.Widget {
 		// otherwise empty explorer dialogs leave AppPaddingBottom as a blank
 		// strip above the caret.
 		queryHeight, _ = launcherQueryChromeMetrics(queryBoxHeight, snapshot.palette.appPadding, queryAtBottom)
+		if split != nil {
+			// The sections below the query start after the gap; the header is the pill alone.
+			queryHeight = split.pillHeight + liquidPanelGap
+		}
 	}
 	toolbarHeight := float32(0)
 	aboutMenuOpen := snapshot.actionPanel && snapshot.actionPanelPurpose == actionPanelPurposeAbout
@@ -277,7 +287,8 @@ func (a *App) buildLauncherAt(frame woxui.FrameInfo) woxwidget.Widget {
 	contentHeight := max(0, height-queryHeight-refinementHeight-toolbarHeight-titleBarHeight)
 	// Only results extend behind the footer; previews and bottom query chrome
 	// retain their usable height so native children never cover the toolbar.
-	footerOverlay := toolbarHeight > 0 && !queryAtBottom && len(snapshot.results) > 0 && !previewFullscreen
+	// On the liquid glass panel the results end at the toolbar instead of running behind it.
+	footerOverlay := toolbarHeight > 0 && !queryAtBottom && len(snapshot.results) > 0 && !previewFullscreen && split == nil
 	underlayHeight := float32(0)
 	if footerOverlay {
 		underlayHeight = toolbarHeight
@@ -285,7 +296,11 @@ func (a *App) buildLauncherAt(frame woxui.FrameInfo) woxwidget.Widget {
 	content := a.buildContent(snapshot, width, contentHeight, frame.Scale, underlayHeight)
 	var header woxwidget.Widget
 	if queryHeight > 0 {
-		header = a.buildHeader(snapshot, width, queryHeight, queryLineHeight, frame.Scale)
+		headerHeight, headerWidth := queryHeight, width
+		if split != nil {
+			headerHeight, headerWidth = split.pillHeight, liquidPillWidth(width, split.pillHeight)
+		}
+		header = a.buildHeader(snapshot, headerWidth, headerHeight, queryLineHeight, frame.Scale)
 	}
 	var refinements woxwidget.Widget
 	if refinementHeight > 0 {
@@ -346,16 +361,12 @@ func (a *App) buildLauncherAt(frame woxui.FrameInfo) woxwidget.Widget {
 		// Rows emerge softly from the moving edge instead of being cut by it.
 		content = woxwidget.FadeEdges{Bottom: a.liquid.edgeFade, Child: content}
 	}
-	launcher := launcherview.LauncherView(launcherview.LauncherViewProps{
-		Width: frame.Size.Width, Height: frame.Size.Height, TitleBar: titleBar, Header: header, Refinements: refinements, Content: content, Footer: footer, FooterOverlay: footerOverlay,
-		SurfaceSqueeze: a.liquid.squeeze,
-		QueryAtBottom:  snapshot.show.QueryBoxAtBottom, Floating: floating, Overlay: overlay, Theme: snapshot.palette.componentTheme(),
-		PreviewOnly: previewOnly, BorderWidth: snapshot.palette.appPadding.Top, OnDragStart: func() {
-			if err := a.window.StartDragging(); err != nil {
-				util.GetLogger().Warn(a.lifecycleCtx, "start preview-only window drag failed: "+diagnostic.ErrorKind(err))
-			}
-		},
-	})
+	var launcher woxwidget.Widget
+	if split != nil {
+		launcher = a.liquidSplitView(snapshot, frame, contentBounds, split, header, refinements, content, footer, footerOverlay, floating, overlay)
+	} else {
+		launcher = a.launcherView(frame, snapshot, titleBar, header, refinements, content, footer, footerOverlay, floating, overlay, previewOnly)
+	}
 	pickerID, pendingFocus := a.resultList.refinementPicker.id, a.resultList.refinementFocusPending
 	var afterLayout func()
 	if a.host != nil && (pickerID != "" || pendingFocus != "") {
@@ -512,6 +523,9 @@ func (a *App) buildHeader(snapshot viewSnapshot, width, height, queryLineHeight,
 	}
 	accessoryGap := snapshot.densityMetrics.scaled(12)
 	horizontalPadding := snapshot.palette.appPadding.Left + snapshot.palette.appPadding.Right
+	if a.liquid.split != nil {
+		horizontalPadding = 0
+	}
 	contentWidth := max(float32(0), width-horizontalPadding-queryLeftPadding-snapshot.densityMetrics.scaled(launcherview.QueryBoxPaddingRight))
 	queryWidth := contentWidth
 	attentionWidth := float32(0)
@@ -614,6 +628,10 @@ func (a *App) buildHeader(snapshot viewSnapshot, width, height, queryLineHeight,
 	}
 	queryWidth = max(snapshot.densityMetrics.scaled(140), queryWidth)
 	_, headerPadding := launcherQueryChromeMetrics(queryBoxHeight, snapshot.palette.appPadding, snapshot.show.QueryBoxAtBottom)
+	if a.liquid.split != nil {
+		// The query box is the glass pill; its own insets keep text clear of the rounded ends.
+		headerPadding = woxwidget.Insets{}
+	}
 	if snapshot.hint == nil && a.querySession.queryHintEditorState.candidate != nil {
 		snapshot.hint = a.querySession.queryHintEditorState.candidate.Clone()
 		snapshot.queryHintCandidate = true
@@ -630,7 +648,7 @@ func (a *App) buildHeader(snapshot viewSnapshot, width, height, queryLineHeight,
 		Attention: attention, AttentionWidth: attentionWidth, Glance: glance, GlanceWidth: glanceWidth, Icon: queryIcon, Icons: queryIcons,
 		StatusTags: statusTags,
 		Loading:    loading, LoadingWidth: loadingWidth, LoadingSize: loadingSize, LoadingColor: snapshot.palette.cursor,
-		ShowQuerySeparator: len(snapshot.results) > 0,
+		ShowQuerySeparator: len(snapshot.results) > 0 && a.liquid.split == nil,
 		OnDragStart: func() {
 			if err := a.window.StartDragging(); err != nil {
 				util.GetLogger().Warn(a.lifecycleCtx, "start launcher window drag failed: "+diagnostic.ErrorKind(err))
@@ -1230,7 +1248,13 @@ func (a *App) buildResults(snapshot viewSnapshot, width, height, imageScale, und
 			OnDragStart: func() { a.resultDrag.startResultDrag(index) }, OnTooltip: a.setResultTailTooltip,
 		})
 	}
+	// On liquid glass, rows scrolling past the panel's edges fade and blur into the glass.
+	edgeFade, edgeBlur := float32(0), float32(0)
+	if a.liquid.split != nil {
+		edgeFade, edgeBlur = liquidScrollEdgeFade, liquidScrollEdgeBlur
+	}
 	return launcherview.LauncherResultsView(launcherview.LauncherResultsProps{
+		EdgeFade: edgeFade, EdgeBlur: edgeBlur,
 		Width: width, Height: height, UnderlayHeight: underlayHeight, ContentHeight: contentHeight, Offset: offset, StartIndex: start, StartOffset: startOffset, RowHeight: rowHeight, GroupRowHeight: groupHeight, RowGap: resultRowGap,
 		ContainerPadding: containerPadding, ItemPadding: rowPadding, ItemRadius: snapshot.palette.resultItemRadius,
 		TailColor: snapshot.palette.resultTail, SelectedTailColor: snapshot.palette.selectedTail, Theme: snapshot.palette.componentTheme(), DensityScale: densityMetrics.scale, Window: a.window, Items: items,
@@ -1509,7 +1533,7 @@ func (a *App) buildFooter(snapshot viewSnapshot, width, height, imageScale float
 		menuIcon = a.imageForTint(fromCoreImage(icons.Get(icons.ControlMenuLines)), &toolbarText, physicalImageSize(18, imageScale))
 	}
 	props := launcherview.LauncherToolbarProps{
-		Width: width, Height: height, Padding: snapshot.palette.toolbarPadding, Theme: snapshot.palette.componentTheme(), Window: a.window, DensityScale: snapshot.densityMetrics.scale,
+		Plain: a.liquid.split != nil, Width: width, Height: height, Padding: snapshot.palette.toolbarPadding, Theme: snapshot.palette.componentTheme(), Window: a.window, DensityScale: snapshot.densityMetrics.scale,
 		Label: leftLabel, Icon: leftIcon, Progress: progress, HasProgress: hasProgress, Indeterminate: indeterminate, Actions: actions,
 		StatusHotkeyLabels: formatHotkeyLabels(primaryHotkey("t")), StatusInteractive: snapshot.toolbarMsg != nil && len(snapshot.toolbarMsg.Actions) > 0 && !showAboutMenu, StatusActive: snapshot.actionPanel && snapshot.actionPanelPurpose == actionPanelPurposeToolbar, OnStatusTap: a.toggleToolbarPanel,
 		MenuVisible: showAboutMenu, MenuActive: snapshot.actionPanel && snapshot.actionPanelPurpose == actionPanelPurposeAbout,
@@ -1541,4 +1565,71 @@ func (a *App) buildFooter(snapshot viewSnapshot, width, height, imageScale float
 		a.toolbar.messageTruncated = false
 	}
 	return launcherview.LauncherToolbarBoundary(props)
+}
+
+// launcherView assembles the single-surface launcher window.
+func (a *App) launcherView(frame woxui.FrameInfo, snapshot viewSnapshot, titleBar, header, refinements, content, footer woxwidget.Widget, footerOverlay bool, floating *launcherview.LauncherFloatingView, overlay woxwidget.Widget, previewOnly bool) woxwidget.Widget {
+	return launcherview.LauncherView(launcherview.LauncherViewProps{
+		Width: frame.Size.Width, Height: frame.Size.Height, TitleBar: titleBar, Header: header, Refinements: refinements, Content: content, Footer: footer, FooterOverlay: footerOverlay,
+		SurfaceSqueeze: a.liquid.squeeze,
+		QueryAtBottom:  snapshot.show.QueryBoxAtBottom, Floating: floating, Overlay: overlay, Theme: snapshot.palette.componentTheme(),
+		PreviewOnly: previewOnly, BorderWidth: snapshot.palette.appPadding.Top, OnDragStart: func() {
+			if err := a.window.StartDragging(); err != nil {
+				util.GetLogger().Warn(a.lifecycleCtx, "start preview-only window drag failed: "+diagnostic.ErrorKind(err))
+			}
+		},
+	})
+}
+
+// liquidSplitView assembles the launcher as a query pill and a results panel of liquid glass,
+// posed by the drop simulation.
+func (a *App) liquidSplitView(snapshot viewSnapshot, frame woxui.FrameInfo, column woxui.Rect, split *liquidSplitPose, header, refinements, content, footer woxwidget.Widget, footerOverlay bool, floating *launcherview.LauncherFloatingView, overlay woxwidget.Widget) woxwidget.Widget {
+	drop := split.drop
+	pillWidth := liquidPillWidth(column.Width, split.pillHeight)
+	pill, panel := drop.liquidBodies(woxui.Point{X: column.X, Y: column.Y}, pillWidth, column.Width, split.pillHeight)
+	active := a.currentLauncherMode()
+	buttons := make([]launcherview.LiquidButton, 0, liquidButtonCount)
+	for index, mode := range []launcherMode{launcherModeFiles, launcherModeAI} {
+		icon := icons.PluginFolder
+		if mode == launcherModeAI {
+			icon = icons.BrandClaude
+		}
+		size := split.pillHeight
+		buttons = append(buttons, launcherview.LiquidButton{
+			ID:     fmt.Sprintf("launcher-mode-%d", mode),
+			Rect:   woxui.Rect{X: pill.X + pillWidth + liquidButtonSpacing + float32(index)*(size+liquidButtonSpacing), Y: column.Y, Width: size, Height: size},
+			Icon:   a.imageForSize(fromCoreImage(icons.Get(icon)), physicalImageSize(int(snapshot.densityMetrics.scaled(22)), frame.Scale)),
+			Active: active == mode,
+			OnTap:  func() { util.Go(a.lifecycleCtx, "launcher mode button", func() { a.switchLauncherMode(mode) }) },
+		})
+	}
+	theme := snapshot.palette.componentTheme()
+	material := woxui.DefaultFloatingMaterialStyle()
+	if theme.AppMaterial != nil {
+		material = *theme.AppMaterial
+	}
+	panelRadius := float32(24)
+	if theme.AppBorderRadius != nil {
+		panelRadius = float32(*theme.AppBorderRadius)
+	}
+	return launcherview.LiquidLauncherView(launcherview.LiquidLauncherViewProps{
+		Width: frame.Size.Width, Height: frame.Size.Height, Column: column,
+		PillHeight: split.pillHeight, Gap: liquidPanelGap, PanelHeight: split.panelHeight,
+		Pill: pill, Panel: panel, PanelRadius: panelRadius, Buttons: buttons,
+		PanelOffset: drop.top.value - liquidPanelGap, PanelOpacity: drop.contentOpacity(),
+		Header: header, Refinements: refinements, Content: content, Footer: footer, FooterOverlay: footerOverlay,
+		Floating: floating, Overlay: overlay,
+		Glass: woxui.LiquidGlassField{
+			// Untinted: the glass shows the desktop's own colour, lensed and lightly frosted.
+			Blend: liquidBlend, Rim: woxui.Color{R: 255, G: 255, B: 255, A: 85}, Material: material,
+			ShadowOffset: liquidShadowOffset, ShadowBlur: liquidShadowBlur, ShadowOpacity: 0.26, Glow: 0.45,
+		},
+		OnDismiss: func() {
+			util.Go(a.lifecycleCtx, "hide launcher from outside click", func() {
+				if err := a.hideWindow(true); err != nil {
+					util.GetLogger().Warn(a.lifecycleCtx, "hide launcher from outside click failed: "+diagnostic.ErrorKind(err))
+				}
+			})
+		},
+	})
 }

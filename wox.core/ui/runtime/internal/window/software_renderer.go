@@ -114,6 +114,13 @@ func (r *SoftwareRenderer) Render(displayList *DisplayList) error {
 			r.drawImage(command, damage, clip)
 		case displayCommandBeginEmbeddedSurfaceOverlay:
 			// Native composition surfaces are not part of deterministic software output.
+		case displayCommandEdgeBlur:
+			// Blur is a native finish; reference output keeps the sharp content.
+		case displayCommandLiquidGlassField:
+			for _, shape := range command.glass.Shapes {
+				r.fillRoundedRect(shape.Rect, shape.Radius, command.glass.Tint, damage, clip)
+				r.strokeRoundedRect(shape.Rect, shape.Radius, 1, command.glass.Rim, damage, clip)
+			}
 		case displayCommandFloatingMaterial:
 			// Stand in for the native or renderer-blurred material with the same tint
 			// and hairline, so reference output stays comparable without a GPU blur.

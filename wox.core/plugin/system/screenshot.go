@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"wox/ai"
 	"wox/common"
 	"wox/common/icons"
 	"wox/plugin"
@@ -1005,7 +1006,7 @@ func (p *ScreenshotPlugin) runScreenshot(ctx context.Context, editPath string) {
 	request.EditScreenshotPath = editPath
 	request.ExtraActions = screenshotAIToolbarActions(
 		p.isScreenshotAIToolbarEnabled(ctx),
-		hasConfiguredAIProvider(setting.GetSettingManager().GetWoxSetting(ctx).AIProviders.Get()),
+		hasConfiguredAIProvider(ai.EffectiveProvidersFor(ctx)),
 		p.api.GetTranslation(ctx, "ui_screenshot_tool_ai"),
 	)
 	p.runScreenshotRequest(ctx, editPath, request, plugin.GetPluginManager().GetUI())

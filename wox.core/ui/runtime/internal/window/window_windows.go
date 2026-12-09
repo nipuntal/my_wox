@@ -43,6 +43,8 @@ const (
 	windowsRendererCacheClearDelay = 10 * time.Second
 	windowsForegroundRestoreDelay1 = 30 * time.Millisecond
 	windowsForegroundRestoreDelay2 = 200 * time.Millisecond
+	// windowsUnassignedVK is a virtual key no application handles (VK_OEM range end, 0xFF).
+	windowsUnassignedVK            = 0xFF
 	wsExNoRedirectionBitmap        = 0x00200000
 	errorClassAlreadyExists        = syscall.Errno(1410)
 	wmIMEStartComposition          = 0x010D
@@ -2222,6 +2224,9 @@ func (w *platformWindow) executeCommand(command windowCommand) windowCommandResu
 		return windowCommandResult{}
 	case windowCommandConfirmActivation:
 		w.confirmActivation()
+		if !w.focus.activationConfirmed && w.focus.visible && !w.options.Nonactivating && !w.nativeDialogActive && !w.isWithinFocusDomain(win.GetForegroundWindow()) {
+			w.reclaimForeground()
+		}
 		return windowCommandResult{}
 	case windowCommandVisibilityFinished:
 		w.finishVisibilityAnimation(command.visibilityGeneration)
@@ -2760,6 +2765,24 @@ func (w *platformWindow) scheduleForegroundRestore(hwnd win.HWND) {
 		w.foregroundRestoreTimers[index] = time.AfterFunc(delay, func() {
 			_ = w.call(windowCommand{kind: windowCommandRestoreForeground, restoreForeground: hwnd})
 		})
+	}
+}
+
+// reclaimForeground retries activation for a shown window Windows left in the background. A
+// hotkey delivered through the low-level keyboard hook does not grant this process the
+// foreground right that RegisterHotKey would, so the previous app can keep the keyboard and
+// typing goes there instead of the query box. Input injected by this process restores that
+// right; the key used is unassigned (the same one that masks Win releases), so nothing reacts.
+func (w *platformWindow) reclaimForeground() {
+	inputs := []win.KEYBD_INPUT{
+		{Type: win.INPUT_KEYBOARD, Ki: win.KEYBDINPUT{WVk: windowsUnassignedVK}},
+		{Type: win.INPUT_KEYBOARD, Ki: win.KEYBDINPUT{WVk: windowsUnassignedVK, DwFlags: win.KEYEVENTF_KEYUP}},
+	}
+	win.SendInput(uint32(len(inputs)), unsafe.Pointer(&inputs[0]), int32(unsafe.Sizeof(inputs[0])))
+	activated := activateWindow(w.hwnd)
+	util.GetLogger().Info(context.Background(), fmt.Sprintf("window foreground reclaimed after show: activated=%t", activated))
+	if activated {
+		w.confirmActivation()
 	}
 }
 

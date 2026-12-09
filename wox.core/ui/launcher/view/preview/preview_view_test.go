@@ -349,85 +349,39 @@ func TestChatModelSelectorUsesFlutterIconsAndHoverSurface(t *testing.T) {
 	if modelIcon.Source != wantIcon.Source || modelIcon.Width != 16 || modelText.Height != 20 || modelText.Vertical != 0.5 || modelLabel.AlignmentY != 0.5 || arrowIcon.Source == nil || arrowIcon.Width != 14 {
 		t.Fatalf("model chip icons = model %.0f arrow %.0f label alignment %.1f; want 16px sparkles, 14px arrow, and centered label", modelIcon.Width, arrowIcon.Width, modelLabel.AlignmentY)
 	}
-	input := ChatInput(ChatInputProps{Width: 400, Height: ChatComposerHeight(0), Key: "test", Model: "deepseek-v4-pro", ModelWidth: 160, Theme: theme}).(woxwidget.Container)
-	card := input.Child.(woxwidget.Container)
-	toolbar := card.Child.(woxwidget.Flex).Children[2].(woxwidget.Stack)
-	modelAlign := toolbar.Children[0].Child.(woxwidget.Align)
-	if toolbar.Children[0].Top != 0 || modelAlign.Height != 42 || modelAlign.Vertical != 0.5 {
-		t.Fatalf("model toolbar alignment = top %.0f height %.0f vertical %.1f; want native vertical centering", toolbar.Children[0].Top, modelAlign.Height, modelAlign.Vertical)
-	}
 }
 
-func TestChatComposerAttachButtonSitsBeforeModel(t *testing.T) {
-	theme := woxcomponent.Theme{
-		ResultTitle:        woxui.Color{R: 220, G: 225, B: 230, A: 255},
-		SelectedBackground: woxui.Color{R: 80, G: 90, B: 100, A: 255},
-	}
-	tapped := false
+func TestChatComposerIsKeyboardOnlyCapsule(t *testing.T) {
+	theme := woxcomponent.Theme{ResultTitle: woxui.Color{R: 220, G: 225, B: 230, A: 255}, ResultSubtitle: woxui.Color{R: 180, G: 180, B: 180, A: 200}}
+	models := 0
 	input := ChatInput(ChatInputProps{
-		Width: 400, Height: ChatComposerHeight(0), Key: "test", Model: "deepseek-v4-pro", ModelWidth: 160,
-		AttachLabel: "Attach file", OnAttach: func() { tapped = true }, Theme: theme,
+		Width: 400, Key: "test", Model: "opus", SendLabel: "Send", AttachLabel: "Attach file",
+		OnAttach: func() {}, OnSend: func() {}, OnModels: func() { models++ }, Theme: theme,
 	}).(woxwidget.Container)
-	card := input.Child.(woxwidget.Container)
-	toolbar := card.Child.(woxwidget.Flex).Children[2].(woxwidget.Stack)
-	leading := toolbar.Children[0].Child.(woxwidget.Align)
-	if leading.Width != 184 || leading.Height != 42 || leading.Vertical != 0.5 {
-		t.Fatalf("attach+model leading = width %.0f height %.0f vertical %.1f", leading.Width, leading.Height, leading.Vertical)
+	capsule := composerCapsule(input)
+	if len(capsule.Children) != 3 {
+		t.Fatalf("capsule layers = %d, want surface, field and model label", len(capsule.Children))
 	}
-	row := leading.Child.(woxwidget.Flex)
-	if row.Axis != woxwidget.Horizontal || row.Gap != 4 || len(row.Children) != 2 {
-		t.Fatalf("attach+model row = %+v", row)
+	label := capsule.Children[2]
+	if !label.AnchorRight {
+		t.Fatal("the model label belongs at the capsule's trailing end")
 	}
-	plus := row.Children[0].(woxwidget.Stateful).Widget.(woxcomponent.IconButtonProps)
-	if plus.ID != "chat-attach-test" || plus.Label != "Attach file" || plus.OnTap == nil || plus.Width != 20 || plus.Height != 20 || plus.Radius != 4 {
-		t.Fatalf("attach button = %+v", plus)
+	gesture := label.Child.(woxwidget.Gesture)
+	text := gesture.Child.(woxwidget.Align).Child.(woxwidget.Text)
+	if text.Value != "Opus" {
+		t.Fatalf("model label = %q, want the friendly name", text.Value)
 	}
-	plus.OnTap()
-	if !tapped {
-		t.Fatal("attach button did not fire")
+	gesture.OnTap()
+	if models != 1 {
+		t.Fatal("the model label must open the model picker")
 	}
-}
-
-func TestChatComposerSendIconAlignmentAndActions(t *testing.T) {
-	for _, scale := range []float32{1, 1.5, 2} {
-		sent, stopped := 0, 0
-		props := ChatInputProps{
-			Width: 400, DensityScale: scale, Key: "test", Model: "model", ModelWidth: 100, SendLabel: "Send", StopLabel: "Stop",
-			OnAttach: func() {}, OnSend: func() { sent++ }, OnStop: func() { stopped++ },
-			Theme: woxcomponent.Theme{ResultTitle: woxui.Color{R: 220, G: 225, B: 230, A: 255}},
+	host := woxwidget.NewHost(func(woxui.FrameInfo) woxwidget.Widget { return input })
+	host.AttachServices(terminalPreviewHostServices{})
+	host.Frame(&woxui.DisplayList{}, woxui.FrameInfo{Size: woxui.Size{Width: 400, Height: 200}, Scale: 1})
+	for _, id := range []string{"chat-send-test", "chat-attach-test"} {
+		if _, ok := host.BoundsForKey(woxwidget.Key(id)); ok {
+			t.Fatalf("%s must not exist: Enter sends and files arrive by paste", id)
 		}
-		host := woxwidget.NewHost(func(woxui.FrameInfo) woxwidget.Widget { return ChatInput(props) })
-		host.AttachServices(terminalPreviewHostServices{})
-		frame := func() {
-			host.Frame(&woxui.DisplayList{}, woxui.FrameInfo{Size: woxui.Size{Width: 400, Height: 120}, PixelSize: woxui.PixelSize{Width: int(400 * scale), Height: int(120 * scale)}, Scale: scale})
-		}
-		frame()
-		attach, hasAttach := host.BoundsForKey("chat-attach-test")
-		send, hasSend := host.BoundsForKey("chat-send-test")
-		if !hasAttach || !hasSend || send.Y+send.Height/2 != attach.Y+attach.Height/2 || send.Width != attach.Width || send.Height != attach.Height {
-			t.Fatalf("scale %v: attach %+v, send %+v", scale, attach, send)
-		}
-		if !host.FocusAutomationID("chat-send-test") || !host.Key(woxui.KeyEvent{Key: woxui.KeyEnter, Down: true}) || sent != 1 {
-			t.Fatalf("scale %v: send was not activated", scale)
-		}
-		props.Sending = true
-		frame()
-		for _, node := range host.Snapshot().Tree.Nodes {
-			if node.AutomationID == "chat-send-test" && node.Label != "Stop" {
-				t.Fatalf("scale %v: streaming action label = %q", scale, node.Label)
-			}
-		}
-		if !host.Key(woxui.KeyEvent{Key: woxui.KeyEnter, Down: true}) || stopped != 1 {
-			t.Fatalf("scale %v: stop was not activated", scale)
-		}
-		props.Sending, props.Importing = false, true
-		frame()
-		for _, node := range host.Snapshot().Tree.Nodes {
-			if node.AutomationID == "chat-send-test" && node.Enabled {
-				t.Fatalf("scale %v: send should be disabled during import", scale)
-			}
-		}
-		host.Dispose()
 	}
 }
 

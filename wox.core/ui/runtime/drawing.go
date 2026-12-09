@@ -61,3 +61,18 @@ type SoftwareRenderer = window.SoftwareRenderer
 func NewSoftwareRenderer(width, height int) (*SoftwareRenderer, error) {
 	return window.NewSoftwareRenderer(width, height)
 }
+
+// LiquidGlassShape is one body of a liquid glass field.
+type LiquidGlassShape = window.LiquidGlassShape
+
+// LiquidGlassField renders several glass bodies as one liquid surface that fuses nearby bodies.
+type LiquidGlassField = window.LiquidGlassField
+
+// MaxLiquidGlassShapes is how many bodies one field can fuse.
+const MaxLiquidGlassShapes = window.MaxLiquidGlassShapes
+
+// RenderOffscreenOverBackdrop renders a display list with the native renderer over a desktop
+// image, for inspecting windows that cannot be screen-captured.
+func RenderOffscreenOverBackdrop(list *DisplayList, width, height int, scale float32, backdrop []byte, backdropWidth, backdropHeight, originX, originY int) ([]byte, error) {
+	return window.RenderOffscreenOverBackdrop(list, width, height, scale, backdrop, backdropWidth, backdropHeight, originX, originY)
+}
