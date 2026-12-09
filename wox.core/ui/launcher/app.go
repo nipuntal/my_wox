@@ -503,6 +503,8 @@ type App struct {
 	liquid liquidResizeState
 	// modeKeys selects launcher modes with Win+1/Win+2 while the launcher shows.
 	modeKeys launcherModeKeys
+	// startMenuGuard makes the Start menu a double tap of the Windows key.
+	startMenuGuard startMenuGuard
 	// hiddenAt is when the launcher was last hidden; a long enough absence starts it fresh.
 	hiddenAt time.Time
 
@@ -692,6 +694,7 @@ func (a *App) start() error {
 	}
 	if a.isPrimary {
 		a.modeKeys.start(a.switchLauncherMode)
+		a.startMenuGuard.start()
 	}
 
 	host := woxwidget.NewHost(a.buildLauncher)
@@ -820,6 +823,7 @@ func (a *App) start() error {
 func (a *App) Close() error {
 	if a.isPrimary {
 		a.modeKeys.stop()
+		a.startMenuGuard.stop()
 	}
 	if !a.isPrimary {
 		if err := a.chatWindow.closeChatWindow(); err != nil {
