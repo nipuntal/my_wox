@@ -99,7 +99,6 @@ func (c *Converter) Init(ctx context.Context, initParams plugin.InitParams) {
 
 	c.catalog = newCatalog()
 	c.currencyModule = modules.NewCurrencyModule()
-	c.currencyModule.StartExchangeRateSyncSchedule(ctx)
 	cryptoModule := modules.NewCryptoModule()
 	c.cryptoModule = cryptoModule
 
@@ -198,6 +197,11 @@ func (c *Converter) Query(ctx context.Context, query plugin.Query) plugin.QueryR
 	prices := map[string]*big.Rat{}
 	var updated int64
 	if parsed.Money && c.currencyModule != nil {
+		if c.lifecycleCtx != nil {
+			c.currencyModule.RefreshIfStale(c.lifecycleCtx, func() {
+				c.api.RefreshQuery(c.lifecycleCtx, plugin.RefreshQueryParam{PreserveSelectedIndex: true})
+			})
+		}
 		prices, updated = c.currencyModule.Snapshot()
 	}
 	if parsed.Crypto && c.cryptoModule != nil {

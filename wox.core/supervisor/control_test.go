@@ -71,7 +71,11 @@ func setupSupervisorTest(t *testing.T) string {
 	SetDataDirectory(directory)
 	SetControlAddress("")
 	t.Setenv(controlAddressEnv, newControlAddress())
+	// These tests exercise resident supervision (debug mode).
+	previousHandOff := handOffMode
+	handOffMode = func() bool { return false }
 	t.Cleanup(func() {
+		handOffMode = previousHandOff
 		SetDataDirectory("")
 		SetControlAddress("")
 		taskMu.Lock()
@@ -142,5 +146,20 @@ func TestControlAddressInheritsSupervisorEndpoint(t *testing.T) {
 	SetControlAddress("")
 	if got := controlAddress(); got != address {
 		t.Fatalf("inherited address = %q, want %q", got, address)
+	}
+}
+
+func TestHandOffResultIsReadOnce(t *testing.T) {
+	setupSupervisorTest(t)
+	path := GetManager().handOffResultPath()
+	if err := writeHandOffResult(path, TaskResult{Type: TaskRestore, OK: true}); err != nil {
+		t.Fatal(err)
+	}
+	result, ok := TakeTaskResult()
+	if !ok || result.Type != TaskRestore || !result.OK {
+		t.Fatalf("result = %+v, ok=%t", result, ok)
+	}
+	if _, ok := takeHandOffResult(path); ok {
+		t.Fatal("hand-off result should be consumed once")
 	}
 }

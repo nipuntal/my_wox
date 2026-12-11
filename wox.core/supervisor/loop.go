@@ -14,6 +14,10 @@ import (
 )
 
 const parentWaitTimeout = 10 * time.Second
+
+// handOffMode reports whether the supervisor relaunches Wox and exits instead
+// of staying resident; resident supervision is kept for diagnostic debug mode.
+var handOffMode = func() bool { return !DebugModeEnabled() }
 const parentWaitWithTask = 30 * time.Second
 
 // logStartup records the supervisor process itself, separate from the Wox child log.
@@ -113,6 +117,13 @@ func (m *Manager) RunSupervisor(ctx context.Context, args []string) int {
 		return 1
 	}
 
+	// Debloat: outside diagnostic debug mode the supervisor is a one-shot
+	// relauncher. It runs any queued task (backup restore), starts an
+	// unsupervised Wox, and exits instead of staying resident beside it.
+	if handOffMode() {
+		return m.handOff(ctx, logFile, executable, args)
+	}
+
 	consecutiveCrashes := 0
 	for firstLaunch := true; ; firstLaunch = false {
 		ranTask := m.runPendingTask(ctx)
@@ -147,6 +158,25 @@ func (m *Manager) RunSupervisor(ctx context.Context, args []string) int {
 		m.AppendBreadcrumb(ctx, "crash_restart_scheduled", map[string]any{"attempt": consecutiveCrashes, "delayMs": crashRestartDelay.Milliseconds()})
 		time.Sleep(crashRestartDelay)
 	}
+}
+
+// handOff runs the pending task, persists its result for the next Wox, and
+// starts that Wox detached without the supervised-child flag.
+func (m *Manager) handOff(ctx context.Context, logFile io.Writer, executable string, args []string) int {
+	ranTask := m.runPendingTask(ctx)
+	if result, ok := m.takeTaskResult(); ok {
+		if err := writeHandOffResult(m.handOffResultPath(), result); err != nil {
+			m.logf("failed to persist task result: %T", err)
+		}
+	}
+	childArgs := supervisedChildArgs(args, !ranTask)[1:] // drop ArgChild
+	cmd, _, err := m.startSupervisedChild(ctx, logFile, executable, childArgs)
+	if err != nil {
+		return 1
+	}
+	_ = cmd.Process.Release()
+	m.logf("handed off to unsupervised Wox; supervisor exiting")
+	return 0
 }
 
 func (m *Manager) startSupervisedChild(ctx context.Context, logFile io.Writer, executable string, childArgs []string) (*exec.Cmd, time.Time, error) {

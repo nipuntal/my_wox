@@ -369,10 +369,6 @@ func (m *Manager) Start(ctx context.Context) error {
 		})
 	}
 
-	util.Go(ctx, "start store manager", func() {
-		GetStoreManager().Start(util.NewTraceContext())
-	})
-
 	// Start watching system appearance changes for auto theme switching
 	m.isSystemDark = appearance.IsDark()
 	util.Go(ctx, "watch system appearance", func() {

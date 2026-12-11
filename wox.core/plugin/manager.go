@@ -144,10 +144,6 @@ func (m *Manager) Start(ctx context.Context, ui common.UI) error {
 	// Start shared runtime host health monitoring
 	m.lifecycle.startHostWatchdog(ctx)
 
-	util.Go(ctx, "start store manager", func() {
-		GetStoreManager().Start(util.NewTraceContext())
-	})
-
 	return nil
 }
 

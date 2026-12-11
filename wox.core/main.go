@@ -11,7 +11,6 @@ import (
 	"runtime/debug"
 	"strconv"
 	"time"
-	"wox/ai"
 	"wox/analytics"
 	"wox/appcontrol"
 	"wox/cloudsync"
@@ -20,7 +19,6 @@ import (
 	"wox/network"
 	"wox/privacy"
 	"wox/supervisor"
-	"wox/telemetry"
 	"wox/util/diagnostic"
 
 	"runtime"
@@ -265,14 +263,17 @@ func run() {
 		os.Exit(0)
 	}
 
-	if util.IsProd() || supervisor.DebugModeEnabled() {
+	// Debloat: Wox no longer keeps a resident crash supervisor process. Native
+	// crash capture and supervision stay available in diagnostic debug mode
+	// (Feedback > restart in debug mode), which is what crash reports need.
+	if supervisor.DebugModeEnabled() {
 		if captureErr := supervisor.GetManager().ConfigureCrashCapture(ctx, crashCaptureAssets()); captureErr != nil {
 			util.GetLogger().Warn(ctx, fmt.Sprintf("failed to configure crash capture: %s", captureErr.Error()))
 		}
 	}
 	// Production and diagnostic launches run under an external supervisor so native crashes
 	// can still be recorded after the Go process is no longer able to write logs.
-	if (util.IsProd() || supervisor.DebugModeEnabled()) && !supervisor.GetManager().IsChildArg(os.Args) {
+	if supervisor.DebugModeEnabled() && !supervisor.GetManager().IsChildArg(os.Args) {
 		if supervisorErr := supervisor.GetManager().StartSupervisorDetached(ctx, true); supervisorErr != nil {
 			util.GetLogger().Error(ctx, fmt.Sprintf("failed to start crash supervisor; continuing without supervision: %s", supervisorErr.Error()))
 		} else {
@@ -351,15 +352,14 @@ func run() {
 	network.SetErrorTranslator(func() string {
 		return i18n.GetI18nManager().TranslateWox(context.Background(), "ui_offline_unavailable")
 	})
-	if recoverySyncReady {
-		initCloudSync(ctx)
-	}
+	// Debloat: cloud sync and the account token-refresh loop talk to
+	// woxlauncher.com; they are not started. Every caller is nil-safe because
+	// the same path already ran without them after database recovery.
+	_ = recoverySyncReady
 
 	ui.InitializeLanguage(ctx)
 
-	util.Go(ctx, "start ai command store manager", func() {
-		ai.GetStoreManager().Start(util.NewTraceContext())
-	})
+	// The AI command catalog loads on demand when its settings page opens.
 
 	for _, arg := range os.Args {
 		if arg == "--updated" {
@@ -428,18 +428,7 @@ func run() {
 	// Start image cache cleanup
 	imagecache.StartCleanupRoutine(ctx)
 
-	// Start auto update checker if enabled
-	updater.StartAutoUpdateChecker(ctx)
-
-	if util.ShouldDisableTelemetryForTest() {
-		util.GetLogger().Info(ctx, "skip telemetry in test mode")
-	} else {
-		// Send anonymous usage telemetry if enabled
-		telemetry.SendPresenceIfNeeded(ctx)
-
-		// Start periodic telemetry heartbeat for long-running processes
-		telemetry.StartPeriodicHeartbeat(ctx)
-	}
+	// Debloat: no update checker and no telemetry presence/heartbeat.
 
 	// Registration phase: bind all collected hotkeys to the platform in one pass.
 	// On Wayland-portal, all normal combos go into one portal session

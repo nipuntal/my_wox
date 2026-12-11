@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 )
 
@@ -172,4 +173,33 @@ func writeAtomicFile(path string, data []byte) error {
 		return err
 	}
 	return nil
+}
+
+func (m *Manager) handOffResultPath() string {
+	return filepath.Join(m.RuntimeDirectory(), "supervisor-task-result.json")
+}
+
+func writeHandOffResult(path string, result TaskResult) error {
+	data, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	return writeAtomicFile(path, data)
+}
+
+// takeHandOffResult returns a task result left by a one-shot supervisor, once.
+func takeHandOffResult(path string) (TaskResult, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return TaskResult{}, false
+	}
+	_ = os.Remove(path)
+	var result TaskResult
+	if json.Unmarshal(data, &result) != nil || result.Type == "" {
+		return TaskResult{}, false
+	}
+	return result, true
 }

@@ -31,8 +31,9 @@ var storeInstance *Store
 var storeOnce sync.Once
 
 type Store struct {
-	mu        sync.RWMutex
-	manifests []common.StoreThemeManifest
+	mu                 sync.RWMutex
+	manifests          []common.StoreThemeManifest
+	lastRefreshAttempt time.Time
 }
 
 func GetStoreManager() *Store {
@@ -51,13 +52,22 @@ func (s *Store) getStoreManifests(ctx context.Context) []storeManifest {
 	}
 }
 
-func (s *Store) Start(ctx context.Context) {
-	s.RefreshThemeManifests(ctx)
+// Start no longer fetches or polls; the theme catalog loads when a theme
+// store view or theme query asks for it (debloat: was boot + every 10 min).
+func (s *Store) Start(ctx context.Context) {}
 
-	util.Go(ctx, "load store themes", func() {
-		for range time.NewTicker(time.Minute * 10).C {
-			s.RefreshThemeManifests(util.NewTraceContext())
-		}
+// RefreshThemeManifestsIfStale loads the catalog in the background, at most
+// once per 10 minutes, for views that can show it once it arrives.
+func (s *Store) RefreshThemeManifestsIfStale(ctx context.Context) {
+	s.mu.Lock()
+	if !s.lastRefreshAttempt.IsZero() && time.Since(s.lastRefreshAttempt) < 10*time.Minute {
+		s.mu.Unlock()
+		return
+	}
+	s.lastRefreshAttempt = time.Now()
+	s.mu.Unlock()
+	util.Go(ctx, "refresh store themes", func() {
+		_ = s.RefreshThemeManifests(util.NewTraceContext())
 	})
 }
 

@@ -20,6 +20,9 @@ const (
 
 // TestMain lets the real supervisor launch this test binary as a Wox child.
 func TestMain(m *testing.M) {
+	// Never hand off in tests: hand-off relaunches os.Args[0], which here is
+	// the test binary itself, and would recursively rerun the whole suite.
+	handOffMode = func() bool { return false }
 	mode := os.Getenv(supervisorTestModeEnv)
 	if mode != "" && GetManager().IsChildArg(os.Args) {
 		if mode == "crash-loop" {

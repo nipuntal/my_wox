@@ -25,6 +25,8 @@ type CurrencyModule struct {
 	rates         *util.HashMap[string, float64]
 	snapshotMu    sync.RWMutex
 	rateUpdatedAt atomic.Int64
+	// lastRefreshAttempt throttles on-demand refreshes (milliseconds).
+	lastRefreshAttempt atomic.Int64
 }
 
 // defaultCurrencyRates is the fiat allowlist and offline fallback, quoted as units
@@ -208,12 +210,24 @@ type exchangeRateSource struct {
 	parse func(context.Context) (map[string]float64, error)
 }
 
-// StartExchangeRateSyncSchedule refreshes rates until the plugin lifecycle ends.
-func (m *CurrencyModule) StartExchangeRateSyncSchedule(ctx context.Context) {
-	util.Go(ctx, "currency_exchange_rate_sync", func() {
-		// Try named data sources so successful refreshes can be surfaced in the
-		// result tail. Previously users could see a converted value without any
-		// signal that live rates had actually refreshed.
+// currencyRefreshInterval bounds how often a currency query may hit the network.
+const currencyRefreshInterval = time.Hour
+
+// RefreshIfStale fetches live rates in the background, at most once per
+// interval, and only when a currency conversion is actually being queried.
+// Debloat: replaces the boot-time fetch plus hourly polling loop, so Wox makes
+// no currency requests unless the user converts currency. onUpdated runs after
+// a successful refresh so the visible result can pick up the new rates.
+func (m *CurrencyModule) RefreshIfStale(ctx context.Context, onUpdated func()) {
+	now := util.GetSystemTimestamp()
+	last := m.lastRefreshAttempt.Load()
+	if last != 0 && now-last < currencyRefreshInterval.Milliseconds() {
+		return
+	}
+	if !m.lastRefreshAttempt.CompareAndSwap(last, now) {
+		return
+	}
+	util.Go(ctx, "currency_exchange_rate_refresh", func() {
 		// HKAB and ECB do not cover all supported fiat currencies.
 		// Try the broader daily feed and its independent mirror before them.
 		sources := []exchangeRateSource{
@@ -226,10 +240,9 @@ func (m *CurrencyModule) StartExchangeRateSyncSchedule(ctx context.Context) {
 			{name: "HKAB", parse: m.parseExchangeRateFromHKAB},
 			{name: "ECB", parse: m.parseExchangeRateFromECB},
 		}
-
 		for _, source := range sources {
 			if network.IsOffline() {
-				break
+				return
 			}
 			rates, err := source.parse(ctx)
 			if err != nil {
@@ -237,47 +250,15 @@ func (m *CurrencyModule) StartExchangeRateSyncSchedule(ctx context.Context) {
 				continue
 			}
 			if len(rates) == 0 {
-				// Treat an empty response as a failed refresh. The previous loop
-				// only checked err and could log a successful update without any
-				// usable rates, which made rate freshness hard to trust.
 				util.GetLogger().Warn(ctx, fmt.Sprintf("Failed to update rates from %s: no rates parsed", source.name))
 				continue
 			}
-
 			m.applyLiveRates(rates)
 			m.logLiveRateUpdate(ctx, source.name, rates)
-			break
-		}
-
-		ticker := time.NewTicker(time.Hour)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
+			if onUpdated != nil {
+				onUpdated()
 			}
-			for _, source := range sources {
-				if network.IsOffline() {
-					break
-				}
-				rates, err := source.parse(ctx)
-				if err != nil {
-					util.GetLogger().Warn(ctx, fmt.Sprintf("Failed to update rates from %s: %s", source.name, err.Error()))
-					continue
-				}
-				if len(rates) == 0 {
-					// Keep hourly refresh semantics identical to startup: an empty
-					// parse must not advance the refresh timestamp or produce a
-					// misleading "updated" log line.
-					util.GetLogger().Warn(ctx, fmt.Sprintf("Failed to update rates from %s: no rates parsed", source.name))
-					continue
-				}
-
-				m.applyLiveRates(rates)
-				m.logLiveRateUpdate(ctx, source.name, rates)
-				break
-			}
+			return
 		}
 	})
 }

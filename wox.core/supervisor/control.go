@@ -52,6 +52,9 @@ func Submit(ctx context.Context, task Task) error {
 
 // TakeTaskResult reads the outcome of the task that ran before this process started.
 func TakeTaskResult() (TaskResult, bool) {
+	if result, ok := takeHandOffResult(GetManager().handOffResultPath()); ok {
+		return result, true
+	}
 	response, err := roundTrip(controlRequest{Op: "takeResult"})
 	if err != nil || response.Result == nil {
 		return TaskResult{}, false

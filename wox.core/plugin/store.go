@@ -150,6 +150,8 @@ var storeOnce sync.Once
 type Store struct {
 	pluginManifests       []StorePluginManifest
 	lastManifestSignature string // to avoid notifying UI reload if no changes
+	refreshMu             sync.Mutex
+	lastRefresh           time.Time
 
 	// installMu serializes install and uninstall operations so that concurrent
 	// invocations (e.g. the user quickly installs two plugins in a row) cannot
@@ -177,26 +179,25 @@ func (s *Store) getStoreManifests(ctx context.Context) []storeManifest {
 	}
 }
 
-// get plugin manifests from plugin stores, and update in the background every 10 minutes
-func (s *Store) Start(ctx context.Context) {
-	s.setPluginManifests(ctx, s.GetStorePluginManifests(ctx))
+// storeRefreshInterval throttles on-demand catalog fetches.
+const storeRefreshInterval = 10 * time.Minute
 
-	util.Go(ctx, "load store plugins immediately", func() {
-		pluginManifests := s.GetStorePluginManifests(util.NewTraceContext())
-		if len(pluginManifests) > 0 {
-			s.setPluginManifests(util.NewTraceContext(), pluginManifests)
-		}
-	})
+// Start is kept for callers; the catalog is no longer fetched at boot or polled.
+// Debloat: Wox used to download the store index on startup and every 10
+// minutes forever. It is now fetched only when a store query needs it.
+func (s *Store) Start(ctx context.Context) {}
 
-	util.Go(ctx, "load store plugins", func() {
-		for range time.NewTicker(time.Minute * 10).C {
-			traceCtx := util.NewTraceContext()
-			pluginManifests := s.GetStorePluginManifests(traceCtx)
-			if len(pluginManifests) > 0 {
-				s.setPluginManifests(traceCtx, pluginManifests)
-			}
-		}
-	})
+// ensureFresh loads the catalog when a store query needs it, at most once per interval.
+func (s *Store) ensureFresh(ctx context.Context) {
+	s.refreshMu.Lock()
+	defer s.refreshMu.Unlock()
+	if !s.lastRefresh.IsZero() && time.Since(s.lastRefresh) < storeRefreshInterval {
+		return
+	}
+	s.lastRefresh = time.Now()
+	if manifests := s.GetStorePluginManifests(ctx); len(manifests) > 0 {
+		s.setPluginManifests(ctx, manifests)
+	}
 }
 
 func (s *Store) setPluginManifests(ctx context.Context, manifests []StorePluginManifest) {
@@ -408,6 +409,7 @@ func reloadSettingPlugins(ctx context.Context) {
 }
 
 func (s *Store) Search(ctx context.Context, keyword string) []StorePluginManifest {
+	s.ensureFresh(ctx)
 	return lo.Filter(s.pluginManifests, func(manifest StorePluginManifest, _ int) bool {
 		if !IsAnySupportedInCurrentOS(manifest.SupportedOS) {
 			return false

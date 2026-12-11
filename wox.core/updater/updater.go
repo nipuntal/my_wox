@@ -204,7 +204,7 @@ func removeBackupFile(path string) error {
 // StartAutoUpdateChecker starts a background task that periodically checks for updates
 func StartAutoUpdateChecker(ctx context.Context) {
 	if ManagedUpdateCommand() != "" {
-		util.GetLogger().Info(ctx, "Wox updates are managed by Homebrew")
+		util.GetLogger().Info(ctx, "Wox self-update is disabled in this build")
 		return
 	}
 	util.Go(ctx, "auto-update-checker", func() {
@@ -465,10 +465,12 @@ func GetUpdateInfo() UpdateInfo {
 	return currentUpdateInfo
 }
 
-// ManagedUpdateCommand returns the package-manager command when Wox cannot
-// apply its own updates.
+// ManagedUpdateCommand returns the instruction shown when Wox cannot apply its
+// own updates. Debloat: this fork never checks, downloads or applies updates
+// (an upstream update would replace the custom build), so it is always set,
+// which disables every update path and hides the update settings.
 func ManagedUpdateCommand() string {
-	return ""
+	return "rebuild it from source"
 }
 
 func downloadUpdate(ctx context.Context, callback UpdateInfoCallback) {

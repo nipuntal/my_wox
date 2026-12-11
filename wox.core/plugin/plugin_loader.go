@@ -175,17 +175,18 @@ func (l *pluginLifecycle) loadUserPlugins(ctx context.Context, wait bool) error 
 			}
 			continue
 		}
-		if wait {
-			hasPending := false
-			for _, metadata := range metaDataList {
-				if strings.EqualFold(metadata.Runtime, string(host.GetRuntime(ctx))) {
-					hasPending = true
-					break
-				}
+		// Debloat: never spawn a runtime host (node.exe / python.exe) that has
+		// no installed plugin to serve. Installing a plugin later starts its
+		// host on demand through EnsureHostStarted.
+		hasPending := false
+		for _, metadata := range metaDataList {
+			if strings.EqualFold(metadata.Runtime, string(host.GetRuntime(ctx))) {
+				hasPending = true
+				break
 			}
-			if !hasPending {
-				continue
-			}
+		}
+		if !hasPending {
+			continue
 		}
 		pending.Add(1)
 		util.Go(ctx, fmt.Sprintf("[%s] start host", host.GetRuntime(ctx)), func() {
